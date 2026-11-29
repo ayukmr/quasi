@@ -123,7 +123,7 @@ impl Completer for Complete {
                     Pair { display: s.clone(), replacement: s }
                 })
                 .collect();
-            files.sort_by_key(|p| p.display.len());
+            files.sort_by_key(|p| (p.display.len(), p.display.clone()));
 
             return Ok((start + 1, files));
         }

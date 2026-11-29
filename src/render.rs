@@ -236,7 +236,6 @@ impl Renderer {
 
     pub fn decision(&self, name: &str) -> Decision {
         self.flush();
-
         let _guard = self.state();
 
         utils::flush_input();
@@ -244,7 +243,7 @@ impl Renderer {
         let mut rl = DefaultEditor::new().unwrap();
 
         loop {
-            match rl.readline(&format!("\x1b[31mallow {name}? (y/n/reason)> \x1b[0m")) {
+            match rl.readline(&format!("\x1b[31mallow {name}?⟩\x1b[0m ")) {
                 Ok(s) => {
                     let ans = s.trim();
                     if ans.is_empty() {

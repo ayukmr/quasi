@@ -229,7 +229,9 @@ impl Agent {
                 kind: "adaptive".to_string(),
                 display: "summarized".to_string(),
             },
-            output_config: OutputConfig { effort: self.thinking.clone() },
+            output_config: OutputConfig {
+                effort: self.thinking.clone(),
+            },
         }
     }
 
