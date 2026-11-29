@@ -41,13 +41,13 @@ fn main() -> Result<()> {
         }
     });
 
-    let mut rl = prompt::editor()?;
-
     let mut agent = if let Some(name) = env::args().nth(1) {
         Agent::load(renderer.clone(), &name)?
     } else {
         Agent::new(renderer.clone())?
     };
+
+    let mut rl = prompt::editor()?;
 
     loop {
         renderer.reset();
