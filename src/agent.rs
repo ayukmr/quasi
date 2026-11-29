@@ -277,18 +277,22 @@ impl Agent {
                 }
 
                 if let Content::ToolUse { id, name, input } = c {
-                    let tool = self.tools.iter().find(|t| &t.name == name).context("invalid tool call")?;
+                    let tool = self.tools.iter().find(|t| &t.name == name);
 
                     let (content, is_error) =
-                        if !tool.dangerous || self.yolo || self.renderer.lock().unwrap().confirm() {
-                            self.renderer.lock().unwrap().set_status(Some(&format!("calling {}", tool.name)));
+                        if let Some(t) = tool {
+                            if !t.dangerous || self.yolo || self.renderer.lock().unwrap().confirm() {
+                                self.renderer.lock().unwrap().set_status(Some(&format!("calling {}", t.name)));
 
-                            let resp = (tool.call)(input.clone());
-                            let is_err = resp.is_err();
+                                let resp = (t.call)(input.clone());
+                                let is_err = resp.is_err();
 
-                            (resp.unwrap_or_else(|e| utils::text(format!("error: {}", e))), is_err)
+                                (resp.unwrap_or_else(|e| utils::text(format!("error: {}", e))), is_err)
+                            } else {
+                                (utils::text("error: tool denied by user".to_string()), true)
+                            }
                         } else {
-                            (utils::text("error: tool denied by user".to_string()), true)
+                            (utils::text(format!("error: invalid tool \"{name}\"")), true)
                         };
 
                     tool_res.push(
