@@ -101,7 +101,7 @@ impl Agent {
                     }
                     Content::ToolUse { name, input, .. } => {
                         let tool = tools.iter().find(|t| &t.name == name);
-                        out.insert_str(0, &format!("{}\n", render::tool(name, tool, input)));
+                        out.insert_str(0, &format!("{}\n", render::tool(name, tool, input).0));
                     }
                     _ => {}
                 }

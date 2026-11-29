@@ -283,8 +283,7 @@ fn handle_resp(resp: ResponseLazy, renderer: Renderer) -> Result<Response> {
                     }
 
                     let tool = tools.iter().find(|t| &t.name == name);
-                    let full = render::tool(name, tool, input);
-                    renderer.write_full(&full);
+                    renderer.write_full(&render::tool(name, tool, input).0);
                 }
                 content.push(c);
             }
@@ -336,16 +335,14 @@ fn handle_resp(resp: ResponseLazy, renderer: Renderer) -> Result<Response> {
                         *text += &delta;
 
                         if !delta.trim().is_empty() {
-                            let full = render::glow(text);
-                            renderer.write_full(&full);
+                            renderer.write_full(&render::glow(text));
                         }
                     }
                     ContentDelta::ThinkingDelta { delta } if let Some(Content::Thinking { thinking, .. }) = cur.as_mut() => {
                         *thinking += &delta;
 
                         if !delta.trim().is_empty() {
-                            let full = render::dimmed(thinking);
-                            renderer.write_full(&full);
+                            renderer.write_full(&render::dimmed(thinking));
                         }
                     }
                     ContentDelta::SignatureDelta { delta } if let Some(Content::Thinking { signature, .. }) = cur.as_mut() => {
@@ -358,8 +355,10 @@ fn handle_resp(resp: ResponseLazy, renderer: Renderer) -> Result<Response> {
                             let input = serde_json::from_str(&partial_json_fixer::fix_json(&json_buf))
                                 .with_context(|| format!("failed to parse: {json_buf}"))?;
 
-                            let full = render::tool(&name, Some(tool), &input);
-                            renderer.write_full(&full);
+                            let (render, fallback) = render::tool(&name, Some(tool), &input);
+                            if !fallback {
+                                renderer.write_full(&render);
+                            }
                         }
                     }
                     _ => {}
