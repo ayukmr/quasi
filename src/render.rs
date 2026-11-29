@@ -106,6 +106,11 @@ pub fn tool(name: &str, tool: Option<&Tool>, input: &HashMap<String, Value>) -> 
     })
 }
 
+#[derive(Clone)]
+pub struct Renderer {
+    state: Arc<Mutex<State>>,
+}
+
 #[derive(Default)]
 struct State {
     t: usize,
@@ -115,9 +120,9 @@ struct State {
     queue: String,
 }
 
-#[derive(Clone)]
-pub struct Renderer {
-    state: Arc<Mutex<State>>,
+pub enum Decision {
+    Confirm,
+    Deny(String),
 }
 
 impl Renderer {
@@ -223,7 +228,7 @@ impl Renderer {
         }
     }
 
-    pub fn confirm(&self, name: &str) -> bool {
+    pub fn decision(&self, name: &str) -> Decision {
         self.flush();
 
         let _guard = self.state();
@@ -233,18 +238,24 @@ impl Renderer {
         let mut rl = DefaultEditor::new().unwrap();
 
         loop {
-            match rl.readline(&format!("\x1b[31mallow {name}? (y/n)> \x1b[0m")) {
+            match rl.readline(&format!("\x1b[31mallow {name}? (y/n/reason)> \x1b[0m")) {
                 Ok(s) => {
-                    let ans = s.trim().to_lowercase();
-                    if ans == "y" || ans == "yes" {
-                        utils::set_echo(false);
-                        return true;
-                    } else if ans == "n" || ans == "no" {
-                        utils::set_echo(false);
-                        return false;
+                    let ans = s.trim();
+                    if ans.is_empty() {
+                        continue;
                     }
+                    let lower = ans.to_lowercase();
+
+                    utils::set_echo(false);
+                    return if lower == "y" || lower == "yes" {
+                        Decision::Confirm
+                    } else if lower == "n" || lower == "no" {
+                        Decision::Deny("no reason given".to_string())
+                    } else {
+                        Decision::Deny(ans.to_string())
+                    };
                 }
-                Err(ReadlineError::Interrupted | ReadlineError::Eof) => return false,
+                Err(ReadlineError::Interrupted) => return Decision::Deny("no reason given".to_string()),
                 _ => {}
             }
         }

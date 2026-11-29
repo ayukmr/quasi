@@ -1,6 +1,6 @@
 use crate::{render, utils};
 use crate::oauth::Credentials;
-use crate::render::Renderer;
+use crate::render::{Decision, Renderer};
 use crate::sse::{self, Body, Content, Message, StrContent, OutputConfig, Role, StopReason, Thinking, Usage};
 use crate::tools::{self, Tool};
 
@@ -280,15 +280,15 @@ impl Agent {
 
                     let (content, is_error) =
                         if let Some(t) = tool {
-                            if !t.dangerous || self.yolo || self.renderer.confirm(name) {
+                            if t.dangerous && !self.yolo && let Decision::Deny(reason) = self.renderer.decision(name) {
+                                (utils::text(format!("error: tool denied by user for reason \"{reason}\"")), true)
+                            } else {
                                 self.renderer.set_status(Some(&format!("calling {}", t.name)));
 
                                 let resp = (t.call)(input.clone());
                                 let is_err = resp.is_err();
 
                                 (resp.unwrap_or_else(|e| utils::text(format!("error: {}", e))), is_err)
-                            } else {
-                                (utils::text("error: tool denied by user".to_string()), true)
                             }
                         } else {
                             (utils::text(format!("error: invalid tool \"{name}\"")), true)
