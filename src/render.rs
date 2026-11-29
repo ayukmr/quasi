@@ -187,13 +187,10 @@ impl Renderer {
     }
 
     pub fn tick(&mut self) {
-        let Some(status) = &self.status else {
-            self.flush();
-            return;
-        };
-
-        self.t = (self.t + 1) % (Self::SPIN_FRAMES.len() * 2);
-        self.queue += &format!("\r\x1b[2K\x1b[35m{}\x1b[0m {status}...", Self::SPIN_FRAMES[self.t / 2]);
+        if let Some(status) = &self.status {
+            self.t = (self.t + 1) % (Self::SPIN_FRAMES.len() * 2);
+            self.queue += &format!("\r\x1b[2K\x1b[35m{}\x1b[0m {status}...", Self::SPIN_FRAMES[self.t / 2]);
+        }
 
         self.flush();
     }

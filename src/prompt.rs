@@ -131,7 +131,7 @@ impl Completer for Complete {
 
         let cmds: Vec<&str> = CMDS.iter().map(|(c, _)| *c).collect();
 
-        let poss = if let Some((_, Some(arg))) = CMDS.iter().find(|(c, _)| *c == prefix) {
+        let poss = if let Some((_, Some(arg))) = CMDS.iter().find(|(c, _)| c == &prefix) {
             arg
         } else if !up_to.contains(' ') && up_to.starts_with('/') {
             cmds.as_slice()

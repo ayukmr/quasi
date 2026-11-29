@@ -1,4 +1,4 @@
-use crate::agent;
+use crate::{agent, tools};
 use crate::oauth::Credentials;
 use crate::render::{self, Renderer};
 
@@ -268,23 +268,30 @@ fn handle_resp(resp: ResponseLazy, renderer: Arc<Mutex<Renderer>>) -> Result<Res
 
     let mut line = Vec::new();
     let mut cur = None;
-    let mut rendered = 0;
     let mut json_buf = String::new();
 
-    let (stop_reason, usage) = loop {
-        let mut finish = |int: bool| -> Result<()> {
-            let textual = matches!(cur, Some(Content::Text { .. } | Content::Thinking { .. }));
+    let tools = tools::tools(renderer.clone())?;
 
-            if (!int || !matches!(cur, Some(Content::ToolUse { .. }))) && let Some(mut c) = cur.take() {
-                if !json_buf.is_empty() && let Content::ToolUse { input, .. } = &mut c {
-                    *input = serde_json::from_str(&json_buf)
-                        .with_context(|| format!("failed to parse: {json_buf}"))?;
+    let (stop_reason, usage) = loop {
+        let mut finish = |interrupt: bool| -> Result<()> {
+            let out = matches!(cur, Some(Content::Text { .. } | Content::Thinking { .. } | Content::ToolUse { .. }));
+
+            if (!interrupt || !matches!(cur, Some(Content::ToolUse { .. }))) && let Some(mut c) = cur.take() {
+                if let Content::ToolUse { name, input, .. } = &mut c {
+                    if !json_buf.is_empty() {
+                        *input = serde_json::from_str(&json_buf)
+                            .with_context(|| format!("failed to parse: {json_buf}"))?;
+                    }
+
+                    let tool = tools.iter().find(|t| &t.name == name);
+                    let full = render::tool(name, tool, input);
+                    renderer.lock().unwrap().write_full(&full);
                 }
                 content.push(c);
             }
 
             renderer.lock().unwrap().set_status(None);
-            if textual {
+            if out {
                 renderer.lock().unwrap().finish();
             }
 
@@ -322,30 +329,24 @@ fn handle_resp(resp: ResponseLazy, renderer: Arc<Mutex<Renderer>>) -> Result<Res
                 renderer.lock().unwrap().set_status(Some(stat));
 
                 cur = Some(content_block);
-
-                rendered = 0;
                 json_buf.clear();
             }
             Event::ContentBlockDelta { index: _index, delta } => { // TODO in theory use index
                 match delta {
                     ContentDelta::TextDelta { delta } if let Some(Content::Text { text, .. }) = cur.as_mut() => {
                         *text += &delta;
-                        let pending = &text[rendered..];
 
-                        if !pending.trim().is_empty() {
+                        if !delta.trim().is_empty() {
                             let full = render::glow(text);
                             renderer.lock().unwrap().write_full(&full);
-                            rendered = text.len();
                         }
                     }
                     ContentDelta::ThinkingDelta { delta } if let Some(Content::Thinking { thinking, .. }) = cur.as_mut() => {
                         *thinking += &delta;
-                        let pending = &thinking[rendered..];
 
-                        if !pending.trim().is_empty() {
+                        if !delta.trim().is_empty() {
                             let full = render::dimmed(thinking);
                             renderer.lock().unwrap().write_full(&full);
-                            rendered = thinking.len();
                         }
                     }
                     ContentDelta::SignatureDelta { delta } if let Some(Content::Thinking { signature, .. }) = cur.as_mut() => {
@@ -353,6 +354,14 @@ fn handle_resp(resp: ResponseLazy, renderer: Arc<Mutex<Renderer>>) -> Result<Res
                     }
                     ContentDelta::InputJsonDelta { delta } => {
                         json_buf += &delta;
+
+                        if !json_buf.is_empty() && let Some(ref c) = cur && let Content::ToolUse { name, .. } = c && let Some(tool) = tools.iter().find(|t| &t.name == name) {
+                            let input = serde_json::from_str(&partial_json_fixer::fix_json(&json_buf))
+                                .with_context(|| format!("failed to parse: {json_buf}"))?;
+
+                            let full = render::tool(&name, Some(tool), &input);
+                            renderer.lock().unwrap().write_full(&full);
+                        }
                     }
                     _ => {}
                 }

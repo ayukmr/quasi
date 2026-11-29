@@ -101,7 +101,7 @@ impl Agent {
                         out.insert_str(0, &format!("{}\n", render::dimmed(thinking.trim())));
                     }
                     Content::ToolUse { name, input, .. } => {
-                        let tool = tools.iter().find(|t| t.name == *name);
+                        let tool = tools.iter().find(|t| &t.name == name);
                         out.insert_str(0, &format!("{}\n", render::tool(name, tool, input)));
                     }
                     _ => {}
@@ -277,9 +277,7 @@ impl Agent {
                 }
 
                 if let Content::ToolUse { id, name, input } = c {
-                    let tool = self.tools.iter().find(|t| t.name == *name).context("invalid tool call")?;
-
-                    self.renderer.lock().unwrap().write_line(&render::tool(name, Some(tool), input));
+                    let tool = self.tools.iter().find(|t| &t.name == name).context("invalid tool call")?;
 
                     let (content, is_error) =
                         if !tool.dangerous || self.yolo || self.renderer.lock().unwrap().confirm() {
