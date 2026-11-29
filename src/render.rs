@@ -203,21 +203,15 @@ impl Renderer {
         self.state().t = 0;
     }
 
-    const SPIN_FRAMES: &[&str] = &[
-        "⠀⠑", "⠀⠰", "⠀⡰", "⢀⡠", "⢄⡀", "⢆⠀", "⢎⠀", "⠎⠁",
-        "⠊⠑", "⠈⠱", "⠀⡱", "⢀⡰", "⢄⡠", "⢆⡀", "⠎⠀", "⠊⠁",
-        "⠈⠑", "⠀⠱", "⠀⡠", "⢀⡀", "⢄⠀", "⠆⠀", "⠊⠀", "⠈⠁",
-    ];
-
     pub fn tick(&self) {
         let empty = {
             let state = &mut *self.state();
 
             if let Some(status) = &state.status {
-                state.t = (state.t + 1) % (Self::SPIN_FRAMES.len() * 2);
+                state.t = (state.t + 1) % 30;
                 state.queue += &format!(
                     "\r\x1b[2K\x1b[35m{}\x1b[0m {status}...",
-                    Self::SPIN_FRAMES[state.t / 2],
+                    if state.t / 15 == 1 { " " } else { "•" },
                 );
             }
 
