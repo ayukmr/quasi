@@ -66,7 +66,7 @@ pub fn tokens(n: u32) -> String {
         format!("{:.1}M", n as f32 / 1_000_000.0)
     } else if n >= 10_000 {
         format!("{}k", n / 1000)
-    } else if n >= 100 {
+    } else if n >= 1000 {
         format!("{:.1}k", n as f32 / 1000.0)
     } else {
         n.to_string()
