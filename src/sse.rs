@@ -5,7 +5,6 @@ use crate::render::{self, Renderer};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, bail};
 use minreq::{Request, ResponseLazy};
@@ -131,10 +130,10 @@ pub struct FileSource {
     pub data: String,
 }
 
-pub fn req(body: &Body, creds: &mut Credentials, renderer: Arc<Mutex<Renderer>>) -> Result<Response> {
+pub fn req(body: &Body, creds: &mut Credentials, renderer: Renderer) -> Result<Response> {
     creds.ensure(renderer.clone())?;
 
-    renderer.lock().unwrap().set_status(Some("contacting"));
+    renderer.set_status(Some("contacting"));
 
     let json = serde_json::to_string(body)?;
     let resp = add_headers(minreq::post(API_URL), creds)
@@ -161,7 +160,7 @@ pub fn complete(
     user: &str,
     max_tokens: u32,
     creds: &mut Credentials,
-    renderer: Arc<Mutex<Renderer>>,
+    renderer: Renderer,
 ) -> Result<String> {
     creds.ensure(renderer.clone())?;
 
@@ -262,7 +261,7 @@ pub struct Usage {
     pub output_tokens: u32,
 }
 
-fn handle_resp(resp: ResponseLazy, renderer: Arc<Mutex<Renderer>>) -> Result<Response> {
+fn handle_resp(resp: ResponseLazy, renderer: Renderer) -> Result<Response> {
     let mut reader = BufReader::new(resp);
     let mut content = Vec::new();
 
@@ -285,14 +284,14 @@ fn handle_resp(resp: ResponseLazy, renderer: Arc<Mutex<Renderer>>) -> Result<Res
 
                     let tool = tools.iter().find(|t| &t.name == name);
                     let full = render::tool(name, tool, input);
-                    renderer.lock().unwrap().write_full(&full);
+                    renderer.write_full(&full);
                 }
                 content.push(c);
             }
 
-            renderer.lock().unwrap().set_status(None);
+            renderer.set_status(None);
             if out {
-                renderer.lock().unwrap().finish();
+                renderer.finish();
             }
 
             Ok(())
@@ -326,7 +325,7 @@ fn handle_resp(resp: ResponseLazy, renderer: Arc<Mutex<Renderer>>) -> Result<Res
                     Content::ToolUse { ref name, .. } => &format!("drafting {name}"),
                     _ => "futzing",
                 };
-                renderer.lock().unwrap().set_status(Some(stat));
+                renderer.set_status(Some(stat));
 
                 cur = Some(content_block);
                 json_buf.clear();
@@ -338,7 +337,7 @@ fn handle_resp(resp: ResponseLazy, renderer: Arc<Mutex<Renderer>>) -> Result<Res
 
                         if !delta.trim().is_empty() {
                             let full = render::glow(text);
-                            renderer.lock().unwrap().write_full(&full);
+                            renderer.write_full(&full);
                         }
                     }
                     ContentDelta::ThinkingDelta { delta } if let Some(Content::Thinking { thinking, .. }) = cur.as_mut() => {
@@ -346,7 +345,7 @@ fn handle_resp(resp: ResponseLazy, renderer: Arc<Mutex<Renderer>>) -> Result<Res
 
                         if !delta.trim().is_empty() {
                             let full = render::dimmed(thinking);
-                            renderer.lock().unwrap().write_full(&full);
+                            renderer.write_full(&full);
                         }
                     }
                     ContentDelta::SignatureDelta { delta } if let Some(Content::Thinking { signature, .. }) = cur.as_mut() => {
@@ -360,7 +359,7 @@ fn handle_resp(resp: ResponseLazy, renderer: Arc<Mutex<Renderer>>) -> Result<Res
                                 .with_context(|| format!("failed to parse: {json_buf}"))?;
 
                             let full = render::tool(&name, Some(tool), &input);
-                            renderer.lock().unwrap().write_full(&full);
+                            renderer.write_full(&full);
                         }
                     }
                     _ => {}

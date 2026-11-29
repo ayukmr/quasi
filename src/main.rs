@@ -3,7 +3,6 @@ use quasi::{Agent, Renderer, agent, prompt, render, utils};
 use std::{env, thread};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -19,11 +18,11 @@ fn check(cmd: &str) -> bool {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .map_or(false, |s| s.success())
+        .is_ok_and(|s| s.success())
 }
 
 fn main() -> Result<()> {
-    let renderer = Arc::new(Mutex::new(Renderer::new()));
+    let renderer = Renderer::new();
     let renderer2 = renderer.clone();
 
     ctrlc::set_handler(move || agent::INTERRUPTED.store(true, Ordering::SeqCst))?;
@@ -37,7 +36,7 @@ fn main() -> Result<()> {
 
     thread::spawn(move || {
         loop {
-            renderer2.lock().unwrap().tick();
+            renderer2.tick();
             thread::sleep(TICK);
         }
     });
@@ -51,8 +50,7 @@ fn main() -> Result<()> {
     };
 
     loop {
-        renderer.lock().unwrap().write_line("");
-        renderer.lock().unwrap().flush();
+        renderer.reset();
 
         utils::flush_input();
         utils::set_echo(true);
@@ -89,8 +87,8 @@ fn main() -> Result<()> {
                 let res = prompt::prompt(&prompt, &mut agent, renderer.clone());
 
                 if let Err(e) = res {
-                    renderer.lock().unwrap().set_status(None);
-                    renderer.lock().unwrap().write_error(&format!("{e:#}"));
+                    renderer.set_status(None);
+                    renderer.write_error(&format!("{e:#}"));
                 }
             }
             Err(ReadlineError::Eof) => break,

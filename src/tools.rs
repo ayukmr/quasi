@@ -2,7 +2,6 @@ use crate::sse::{Content, FileSource, StrContent};
 use crate::{Renderer, render, utils};
 
 use std::fs;
-use std::sync::{Arc, Mutex};
 use std::{collections::HashMap, path::PathBuf};
 use std::process::{Command, Output};
 
@@ -64,7 +63,7 @@ fn lua_err(e: mlua::Error) -> anyhow::Error {
     anyhow!("{e}")
 }
 
-pub fn tools(renderer: Arc<Mutex<Renderer>>) -> Result<Vec<Tool>> {
+pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
     let mut tools = vec![
         Tool::create(
             "read",
@@ -201,7 +200,7 @@ pub fn tools(renderer: Arc<Mutex<Renderer>>) -> Result<Vec<Tool>> {
             })();
 
             if let Err(e) = res {
-                renderer.lock().unwrap().write_error(&format!("error loading {path_s}: {e:#}"));
+                renderer.write_error(&format!("error loading {path_s}: {e:#}"));
             }
         }
     }

@@ -3,7 +3,6 @@ use crate::render::Renderer;
 
 use std::fs;
 use std::process::Command;
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
@@ -57,11 +56,11 @@ impl Pkce {
 }
 
 impl Credentials {
-    pub fn get(renderer: Arc<Mutex<Renderer>>) -> Result<Self> {
+    pub fn get(renderer: Renderer) -> Result<Self> {
         Self::load().or_else(|_| Self::from_login(renderer.clone()))
     }
 
-    pub fn ensure(&mut self, renderer: Arc<Mutex<Renderer>>) -> Result<()> {
+    pub fn ensure(&mut self, renderer: Renderer) -> Result<()> {
         if self.expires <= SystemTime::now() {
             if let Ok(loaded) = Self::load() && loaded.expires > SystemTime::now() {
                 *self = loaded;
@@ -92,7 +91,7 @@ impl Credentials {
         Ok(())
     }
 
-    fn from_login(renderer: Arc<Mutex<Renderer>>) -> Result<Self> {
+    fn from_login(renderer: Renderer) -> Result<Self> {
         let redirect_url = format!("{REDIRECT_HOST}{REDIRECT_PATH}");
         let pkce = Pkce::generate();
 
@@ -117,8 +116,8 @@ impl Credentials {
 
         let auth_url = format!("{AUTHORIZE_URL}?{query}");
 
-        renderer.lock().unwrap().write_line(&format!("opening browser, or go to {auth_url}"));
-        renderer.lock().unwrap().set_status(Some("waiting on auth"));
+        renderer.write_line(&format!("opening browser, or go to {auth_url}"));
+        renderer.set_status(Some("waiting on auth"));
 
         let _ = Command::new("open").arg(&auth_url).status();
 
@@ -156,14 +155,14 @@ impl Credentials {
         let creds = Self::from_auth_code(&code.unwrap(), &pkce)?;
         let _ = creds.save();
 
-        renderer.lock().unwrap().set_status(None);
-        renderer.lock().unwrap().write_success("registered token");
+        renderer.set_status(None);
+        renderer.write_success("registered token");
 
         Ok(creds)
     }
 
-    fn refresh(&mut self, renderer: Arc<Mutex<Renderer>>) -> Result<()> {
-        renderer.lock().unwrap().set_status(Some("refreshing token"));
+    fn refresh(&mut self, renderer: Renderer) -> Result<()> {
+        renderer.set_status(Some("refreshing token"));
 
         let body = json!({
             "grant_type": "refresh_token",
@@ -180,8 +179,8 @@ impl Credentials {
         let json = resp.as_str()?;
         *self = Self::from_api(json)?;
 
-        renderer.lock().unwrap().set_status(None);
-        renderer.lock().unwrap().write_success("refreshed token");
+        renderer.set_status(None);
+        renderer.write_success("refreshed token");
 
         Ok(())
     }

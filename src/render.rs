@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::io::{self, Write};
 use std::os::unix::process::CommandExt;
 use std::process::Command;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustyline::DefaultEditor;
@@ -105,7 +106,8 @@ pub fn tool(name: &str, tool: Option<&Tool>, input: &HashMap<String, Value>) -> 
     })
 }
 
-pub struct Renderer {
+#[derive(Default)]
+struct State {
     t: usize,
     status: Option<String>,
     fresh: bool,
@@ -113,34 +115,47 @@ pub struct Renderer {
     queue: String,
 }
 
+#[derive(Clone)]
+pub struct Renderer {
+    state: Arc<Mutex<State>>,
+}
+
 impl Renderer {
     pub fn new() -> Self {
         Self {
-            t: 0,
-            status: None,
-            fresh: false,
-            queue: "".to_string(),
-            last: "".to_string(),
+            state: Arc::new(Mutex::new(State::default())),
         }
     }
 
-    pub fn set_status(&mut self, status: Option<&str>) {
-        match (status, self.status.is_some()) {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap()
+    }
+
+    pub fn set_status(&self, status: Option<&str>) {
+        let state = &mut *self.state();
+
+        match (status, state.status.is_some()) {
             (Some(_), false) => {
-                self.fresh = true;
+                state.fresh = true;
             }
             (None, true) => {
-                self.queue += if self.fresh { "\r\x1b[J" } else { "\r\x1b[J\x1b[1A\r" };
+                state.queue += if state.fresh {
+                    "\r\x1b[J"
+                } else {
+                    "\r\x1b[J\x1b[1A\r"
+                };
             }
             _ => {}
         }
 
-        self.status = status.map(|s| s.to_string());
+        state.status = status.map(|s| s.to_string());
     }
 
-    pub fn write_full(&mut self, full: &str) {
+    pub fn write_full(&self, full: &str) {
+        let state = &mut *self.state();
+
         let start: usize =
-            self.last.chars()
+            state.last.chars()
                 .zip(full.chars())
                 .take_while(|(o, n)| o == n)
                 .map(|(c, _)| c.len_utf8())
@@ -149,28 +164,43 @@ impl Renderer {
         let line_start = full[..start].rfind("\n").map_or(0, |n| n + 1);
         let tail = &full[line_start..];
 
-        let up = rows(&self.last[line_start..]);
+        let up = rows(&state.last[line_start..]);
 
-        if !self.fresh {
-            self.queue += &format!("\x1b[{up}A");
+        if !state.fresh {
+            state.queue += &format!("\x1b[{up}A");
         }
-        self.queue += "\r\x1b[J";
-        self.fresh = false;
+        state.queue += "\r\x1b[J";
+        state.fresh = false;
 
-        self.queue += &format!("{tail}\n");
-        self.last = full.to_string();
+        state.queue += &format!("{tail}\n");
+        state.last = full.to_string();
     }
 
-    pub fn write_line(&mut self, s: &str) {
-        self.queue += &format!("\r\x1b[2K{s}\n");
+    pub fn write_line(&self, s: &str) {
+        self.state().queue += &format!("\r\x1b[2K{s}\n");
     }
 
-    pub fn write_success(&mut self, s: &str) {
+    pub fn write_success(&self, s: &str) {
         self.write_line(&format!("{s} \x1b[32m✓\x1b[0m"));
     }
 
-    pub fn write_error(&mut self, s: &str) {
+    pub fn write_error(&self, s: &str) {
         self.write_line(&format!("{s} \x1b[31m✗\x1b[0m"));
+    }
+
+    pub fn flush(&self) {
+        let state = &mut *self.state();
+
+        print!("\x1b[?2026h{}\x1b[?2026l", state.queue);
+        io::stdout().flush().ok();
+
+        state.queue.clear();
+    }
+
+    pub fn reset(&self) {
+        self.write_line("");
+        self.flush();
+        self.state().t = 0;
     }
 
     const SPIN_FRAMES: &[&str] = &[
@@ -179,24 +209,30 @@ impl Renderer {
         "⠈⠑", "⠀⠱", "⠀⡠", "⢀⡀", "⢄⠀", "⠆⠀", "⠊⠀", "⠈⠁",
     ];
 
-    pub fn flush(&mut self) {
-        print!("\x1b[?2026h{}\x1b[?2026l", self.queue);
+    pub fn tick(&self) {
+        let empty = {
+            let state = &mut *self.state();
 
-        self.queue.clear();
-        io::stdout().flush().ok();
-    }
+            if let Some(status) = &state.status {
+                state.t = (state.t + 1) % (Self::SPIN_FRAMES.len() * 2);
+                state.queue += &format!(
+                    "\r\x1b[2K\x1b[35m{}\x1b[0m {status}...",
+                    Self::SPIN_FRAMES[state.t / 2],
+                );
+            }
 
-    pub fn tick(&mut self) {
-        if let Some(status) = &self.status {
-            self.t = (self.t + 1) % (Self::SPIN_FRAMES.len() * 2);
-            self.queue += &format!("\r\x1b[2K\x1b[35m{}\x1b[0m {status}...", Self::SPIN_FRAMES[self.t / 2]);
+            state.queue.is_empty()
+        };
+
+        if !empty {
+            self.flush();
         }
-
-        self.flush();
     }
 
-    pub fn confirm(&mut self, name: &str) -> bool {
+    pub fn confirm(&self, name: &str) -> bool {
         self.flush();
+
+        let _guard = self.state();
 
         utils::flush_input();
         utils::set_echo(true);
@@ -220,7 +256,10 @@ impl Renderer {
         }
     }
 
-    pub fn finish(&mut self) {
-        self.queue += "\n";
+    pub fn finish(&self) {
+        let state = &mut *self.state();
+
+        state.queue += "\n";
+        state.last.clear();
     }
 }

@@ -1,4 +1,3 @@
-use std::sync::{Arc, Mutex};
 use std::{env, fs};
 use std::path::{Path, PathBuf};
 
@@ -9,7 +8,7 @@ use rustyline::completion::{Completer, Pair};
 
 use crate::{Agent, Renderer, utils};
 
-const MODELS: &[&str] = &["fable-5-1", "opus-5-5", "sonnet-5-5", "haiku-5-5"];
+const MODELS: &[&str] = &["haiku-5-5", "sonnet-5-5", "opus-5-5", "fable-5-1"];
 const THINKS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
 const CMDS: &[(&str, Option<&[&str]>)] = &[
@@ -30,43 +29,43 @@ pub fn editor() -> Result<Editor<Complete, MemHistory>> {
     Ok(rl)
 }
 
-pub fn prompt(prompt: &str, agent: &mut Agent, renderer: Arc<Mutex<Renderer>>) -> Result<()> {
+pub fn prompt(prompt: &str, agent: &mut Agent, renderer: Renderer) -> Result<()> {
     if let Some(name) = prompt.strip_prefix("/save ") {
         agent.update_save(name)?;
-        renderer.lock().unwrap().write_success(&format!("saving to {name}"));
+        renderer.write_success(&format!("saving to {name}"));
     } else if let Some(model) = prompt.strip_prefix("/model ") {
         if MODELS.contains(&model) {
             agent.model = model.to_string();
-            renderer.lock().unwrap().write_success(&format!("model set to {model}"));
+            renderer.write_success(&format!("model set to {model}"));
         } else {
-            renderer.lock().unwrap().write_error(&format!("invalid model id '{model}'"));
+            renderer.write_error(&format!("invalid model id '{model}'"));
         }
     } else if let Some(think) = prompt.strip_prefix("/think ") {
         if THINKS.contains(&think) {
             agent.thinking = think.to_string();
-            renderer.lock().unwrap().write_success(&format!("thinking set to {think}"));
+            renderer.write_success(&format!("thinking set to {think}"));
         } else {
-            renderer.lock().unwrap().write_error(&format!("invalid thinking level '{think}'"));
+            renderer.write_error(&format!("invalid thinking level '{think}'"));
         }
     } else if prompt == "/incognito" {
         agent.incognito = !agent.incognito;
         if agent.incognito {
-            renderer.lock().unwrap().write_success("incognito enabled");
+            renderer.write_success("incognito enabled");
         } else {
-            renderer.lock().unwrap().write_error("incognito disabled");
+            renderer.write_error("incognito disabled");
         }
     } else if prompt == "/yolo" {
         agent.yolo = !agent.yolo;
         if agent.yolo {
-            renderer.lock().unwrap().write_success("yolo enabled");
+            renderer.write_success("yolo enabled");
         } else {
-            renderer.lock().unwrap().write_error("yolo disabled");
+            renderer.write_error("yolo disabled");
         }
     } else if prompt == "/reload" {
         agent.reload()?;
-        renderer.lock().unwrap().write_success("reloaded tools");
+        renderer.write_success("reloaded tools");
     } else {
-        agent.prompt(&prompt)?;
+        agent.prompt(prompt)?;
         if !agent.incognito {
             agent.save()?;
         }
@@ -139,12 +138,11 @@ impl Completer for Complete {
             &[]
         };
 
-        let mut matches: Vec<Pair> = poss
+        let matches: Vec<Pair> = poss
             .iter()
             .filter(|c| c.starts_with(cur))
             .map(|c| Pair { display: c.to_string(), replacement: c.to_string() })
             .collect();
-        matches.sort_by_key(|p| p.display.len());
 
         Ok((start, matches))
     }

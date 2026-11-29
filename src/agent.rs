@@ -5,7 +5,6 @@ use crate::sse::{self, Body, Content, Message, StrContent, OutputConfig, Role, S
 use crate::tools::{self, Tool};
 
 use std::fs;
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result};
@@ -35,7 +34,7 @@ Examples of invalid responses: "", " ", "unrelated-slug", "rnado_Mslug", "'quote
 pub struct Agent {
     pub model: String,
     pub thinking: String,
-    renderer: Arc<Mutex<Renderer>>,
+    renderer: Renderer,
     creds: Credentials,
     tools: Vec<Tool>,
     system: Vec<Content>,
@@ -56,7 +55,7 @@ pub struct AgentSave {
 }
 
 impl Agent {
-    pub fn new(renderer: Arc<Mutex<Renderer>>) -> Result<Self> {
+    pub fn new(renderer: Renderer) -> Result<Self> {
         Ok(Self {
             model: "sonnet-5-5".to_string(),
             thinking: "medium".to_string(),
@@ -75,7 +74,7 @@ impl Agent {
         })
     }
 
-    pub fn load(renderer: Arc<Mutex<Renderer>>, name: &str) -> Result<Self> {
+    pub fn load(renderer: Renderer, name: &str) -> Result<Self> {
         let file = utils::state_dir().join(format!("{name}.json"));
         let json = fs::read_to_string(file)?;
         let save: AgentSave = serde_json::from_str(&json)?;
@@ -143,12 +142,12 @@ impl Agent {
         let name = self.save
             .clone()
             .unwrap_or_else(|| {
-                self.renderer.lock().unwrap().set_status(Some("naming session"));
+                self.renderer.set_status(Some("naming session"));
                 let slug = self.get_slug().unwrap_or_else(|_| {
                     format!("{:04x}-{:04x}", rand::random::<u16>(), rand::random::<u16>())
                 });
 
-                self.renderer.lock().unwrap().set_status(None);
+                self.renderer.set_status(None);
                 slug
             });
         self.save = Some(name.clone());
@@ -267,7 +266,7 @@ impl Agent {
                 self.rewind();
                 return Ok(());
             }
-            self.renderer.lock().unwrap().set_status(Some("calling tools"));
+            self.renderer.set_status(Some("calling tools"));
 
             let mut tool_res = vec![];
             for c in content {
@@ -281,8 +280,8 @@ impl Agent {
 
                     let (content, is_error) =
                         if let Some(t) = tool {
-                            if !t.dangerous || self.yolo || self.renderer.lock().unwrap().confirm(name) {
-                                self.renderer.lock().unwrap().set_status(Some(&format!("calling {}", t.name)));
+                            if !t.dangerous || self.yolo || self.renderer.confirm(name) {
+                                self.renderer.set_status(Some(&format!("calling {}", t.name)));
 
                                 let resp = (t.call)(input.clone());
                                 let is_err = resp.is_err();
@@ -306,7 +305,7 @@ impl Agent {
                 }
             }
 
-            self.renderer.lock().unwrap().set_status(None);
+            self.renderer.set_status(None);
             self.messages.push(Message { role: Role::User, content: tool_res });
         }
     }
