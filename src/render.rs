@@ -195,7 +195,7 @@ impl Renderer {
         self.flush();
     }
 
-    pub fn confirm(&mut self) -> bool {
+    pub fn confirm(&mut self, name: &str) -> bool {
         self.flush();
 
         utils::flush_input();
@@ -203,7 +203,7 @@ impl Renderer {
         let mut rl = DefaultEditor::new().unwrap();
 
         loop {
-            match rl.readline("\x1b[31mallow? (y/n)> \x1b[0m") {
+            match rl.readline(&format!("\x1b[31mallow {name}? (y/n)> \x1b[0m")) {
                 Ok(s) => {
                     let ans = s.trim().to_lowercase();
                     if ans == "y" || ans == "yes" {

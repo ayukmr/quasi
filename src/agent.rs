@@ -281,7 +281,7 @@ impl Agent {
 
                     let (content, is_error) =
                         if let Some(t) = tool {
-                            if !t.dangerous || self.yolo || self.renderer.lock().unwrap().confirm() {
+                            if !t.dangerous || self.yolo || self.renderer.lock().unwrap().confirm(name) {
                                 self.renderer.lock().unwrap().set_status(Some(&format!("calling {}", t.name)));
 
                                 let resp = (t.call)(input.clone());
