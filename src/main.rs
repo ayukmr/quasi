@@ -88,7 +88,7 @@ fn main() -> Result<()> {
 
                 if let Err(e) = res {
                     renderer.set_status(None);
-                    renderer.write_error(&format!("{e:#}"));
+                    renderer.write_cross(&format!("{e:#}"));
                 }
             }
             Err(ReadlineError::Eof) => break,

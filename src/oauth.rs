@@ -156,7 +156,7 @@ impl Credentials {
         let _ = creds.save();
 
         renderer.set_status(None);
-        renderer.write_success("registered token");
+        renderer.write_check("registered token");
 
         Ok(creds)
     }
@@ -180,7 +180,7 @@ impl Credentials {
         *self = Self::from_api(json)?;
 
         renderer.set_status(None);
-        renderer.write_success("refreshed token");
+        renderer.write_check("refreshed token");
 
         Ok(())
     }

@@ -185,11 +185,11 @@ impl Renderer {
         self.state().queue += &format!("\r\x1b[2K{s}\n");
     }
 
-    pub fn write_success(&self, s: &str) {
+    pub fn write_check(&self, s: &str) {
         self.write_line(&format!("{s} \x1b[32m✓\x1b[0m"));
     }
 
-    pub fn write_error(&self, s: &str) {
+    pub fn write_cross(&self, s: &str) {
         self.write_line(&format!("{s} \x1b[31m✗\x1b[0m"));
     }
 

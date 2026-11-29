@@ -200,7 +200,7 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
             })();
 
             if let Err(e) = res {
-                renderer.write_error(&format!("error loading {path_s}: {e:#}"));
+                renderer.write_cross(&format!("error loading {path_s}: {e:#}"));
             }
         }
     }

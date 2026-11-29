@@ -32,38 +32,38 @@ pub fn editor() -> Result<Editor<Complete, MemHistory>> {
 pub fn prompt(prompt: &str, agent: &mut Agent, renderer: Renderer) -> Result<()> {
     if let Some(name) = prompt.strip_prefix("/save ") {
         agent.update_save(name)?;
-        renderer.write_success(&format!("saving to {name}"));
+        renderer.write_check(&format!("saving to {name}"));
     } else if let Some(model) = prompt.strip_prefix("/model ") {
         if MODELS.contains(&model) {
             agent.model = model.to_string();
-            renderer.write_success(&format!("model set to {model}"));
+            renderer.write_check(&format!("model set to {model}"));
         } else {
-            renderer.write_error(&format!("invalid model id '{model}'"));
+            renderer.write_cross(&format!("invalid model id '{model}'"));
         }
     } else if let Some(think) = prompt.strip_prefix("/think ") {
         if THINKS.contains(&think) {
             agent.thinking = think.to_string();
-            renderer.write_success(&format!("thinking set to {think}"));
+            renderer.write_check(&format!("thinking set to {think}"));
         } else {
-            renderer.write_error(&format!("invalid thinking level '{think}'"));
+            renderer.write_cross(&format!("invalid thinking level '{think}'"));
         }
     } else if prompt == "/incognito" {
         agent.incognito = !agent.incognito;
         if agent.incognito {
-            renderer.write_success("incognito enabled");
+            renderer.write_check("incognito enabled");
         } else {
-            renderer.write_error("incognito disabled");
+            renderer.write_cross("incognito disabled");
         }
     } else if prompt == "/yolo" {
         agent.yolo = !agent.yolo;
         if agent.yolo {
-            renderer.write_success("yolo enabled");
+            renderer.write_check("yolo enabled");
         } else {
-            renderer.write_error("yolo disabled");
+            renderer.write_cross("yolo disabled");
         }
     } else if prompt == "/reload" {
         agent.reload()?;
-        renderer.write_success("reloaded tools");
+        renderer.write_check("reloaded tools");
     } else {
         agent.prompt(prompt)?;
         if !agent.incognito {
