@@ -2,6 +2,8 @@ use crate::sse::Content;
 
 use std::{env, path::Path};
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::os::unix::process::CommandExt;
 
 fn home() -> PathBuf {
     PathBuf::from(env::var_os("HOME").unwrap())
@@ -60,6 +62,16 @@ pub fn set_echo(on: bool) {
 
         libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &t);
     }
+}
+
+pub fn check(cmd: &str) -> bool {
+    Command::new(cmd)
+        .process_group(0)
+        .args(["--version"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
 }
 
 pub fn flush_input() {

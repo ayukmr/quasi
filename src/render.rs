@@ -239,7 +239,6 @@ impl Renderer {
         let _guard = self.state();
 
         utils::flush_input();
-        utils::set_echo(true);
         let mut rl = DefaultEditor::new().unwrap();
 
         loop {
@@ -251,7 +250,6 @@ impl Renderer {
                     }
                     let lower = ans.to_lowercase();
 
-                    utils::set_echo(false);
                     return if lower == "y" || lower == "yes" {
                         Decision::Confirm
                     } else if lower == "n" || lower == "no" {

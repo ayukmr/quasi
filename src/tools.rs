@@ -392,7 +392,8 @@ fn render_bash(args: HashMap<String, Value>) -> Result<String> {
 
     let fmt = render::bat(command, &["-l", "bash"])
         .lines()
-        .map(|l| format!("\x1b[1m$\x1b[0m {l}"))
+        .enumerate()
+        .map(|(i, l)| format!("\x1b[1m{}\x1b[0m {l}", if i == 0 { "$" } else { ">" }))
         .collect::<Vec<_>>()
         .join("\n");
 
@@ -414,7 +415,8 @@ fn render_bash_unsafe(args: HashMap<String, Value>) -> Result<String> {
 
     let fmt = render::bat(command, &["-l", "bash"])
         .lines()
-        .map(|l| format!("\x1b[1;31m$\x1b[0m {l}"))
+        .enumerate()
+        .map(|(i, l)| format!("\x1b[1;31m{}\x1b[0m {l}", if i == 0 { "$" } else { ">" }))
         .collect::<Vec<_>>()
         .join("\n");
 

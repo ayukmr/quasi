@@ -197,15 +197,15 @@ impl Agent {
         )?;
 
         let mut slug = String::new();
-        let mut alph = false;
+        let mut char = false;
 
         for c in raw.chars() {
-            if c.is_ascii_alphabetic() {
+            if c.is_ascii_alphanumeric() {
                 slug.push(c.to_ascii_lowercase());
-                alph = true;
-            } else if alph {
+                char = true;
+            } else if char {
                 slug.push('-');
-                alph = false;
+                char = false;
             }
         }
 

@@ -1,8 +1,6 @@
 use quasi::{Agent, Renderer, agent, prompt, render, utils};
 
 use std::{env, thread};
-use std::os::unix::process::CommandExt;
-use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -11,26 +9,16 @@ use rustyline::error::ReadlineError;
 
 const TICK: Duration = Duration::from_millis(30);
 
-fn check(cmd: &str) -> bool {
-    Command::new(cmd)
-        .process_group(0)
-        .args(["--version"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
-}
-
 fn main() -> Result<()> {
     let renderer = Renderer::new();
     let renderer2 = renderer.clone();
 
     ctrlc::set_handler(move || agent::INTERRUPTED.store(true, Ordering::SeqCst))?;
 
-    if check("glow") {
+    if utils::check("glow") {
         render::HAS_GLOW.store(true, Ordering::SeqCst);
     }
-    if check("bat") {
+    if utils::check("bat") {
         render::HAS_BAT.store(true, Ordering::SeqCst);
     }
 
@@ -48,12 +36,12 @@ fn main() -> Result<()> {
     };
 
     let mut rl = prompt::editor()?;
+    utils::set_echo(false);
 
     loop {
         renderer.reset();
 
         utils::flush_input();
-        utils::set_echo(true);
 
         let mut icons = Vec::new();
         if agent::INTERRUPTED.load(Ordering::SeqCst) {
@@ -69,7 +57,7 @@ fn main() -> Result<()> {
 
         let readline = rl.readline(&format!(
             "{} · {}\x1b[1m{}\x1b[0m ({}) · \x1b[31m↑\x1b[0m{} (\x1b[31m↟\x1b[0m{}) \x1b[34m↓\x1b[0m{}\n\x1b[35m⟩\x1b[0m ",
-            if status.is_empty() { "\x1b[35m✶\x1b[0m 𝓆𝓈𝒾".to_string() } else { status },
+            if status.is_empty() { "\x1b[35m✶\x1b[0m".to_string() } else { status },
             agent.save.as_ref().map_or("".to_string(), |n| format!("{n} · ")),
             agent.model,
             agent.thinking,
@@ -77,7 +65,6 @@ fn main() -> Result<()> {
             render::tokens(agent.usage.cache_creation_input_tokens),
             render::tokens(agent.usage.output_tokens),
         ));
-        utils::set_echo(false);
 
         match readline {
             Ok(prompt) => {
