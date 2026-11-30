@@ -208,7 +208,8 @@ impl Credentials {
     }
 
     fn from_api(json: &str) -> Result<Self> {
-        let creds: AnthropicCredentials = serde_json::from_str(json)?;
+        let creds: AnthropicCredentials = serde_json::from_str(json)
+            .with_context(|| format!("failed to parse: {}", json.trim_end()))?;
 
         Ok(Self {
             access: creds.access_token,
