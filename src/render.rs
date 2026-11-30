@@ -128,6 +128,7 @@ struct State {
 
 pub enum Decision {
     Confirm,
+    ConfirmAll,
     Deny(String),
 }
 
@@ -252,6 +253,8 @@ impl Renderer {
 
                     return if lower == "y" || lower == "yes" {
                         Decision::Confirm
+                    } else if ans == "A" || ans == "ALL" {
+                        Decision::ConfirmAll
                     } else if lower == "n" || lower == "no" {
                         Decision::Deny("no reason given".to_string())
                     } else {

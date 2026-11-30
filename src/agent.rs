@@ -271,6 +271,8 @@ impl Agent {
             self.renderer.set_status(Some("calling tools"));
 
             let mut tool_res = vec![];
+            let mut confirm_all = false;
+
             for c in content {
                 if INTERRUPTED.load(Ordering::SeqCst) {
                     self.rewind();
@@ -282,7 +284,18 @@ impl Agent {
 
                     let (content, is_error) =
                         if let Some(t) = tool {
-                            if t.dangerous && !self.yolo && let Decision::Deny(reason) = self.renderer.decision(name) {
+                            let decision =
+                                if confirm_all || !t.dangerous || self.yolo {
+                                    Decision::Confirm
+                                } else {
+                                    self.renderer.decision(name)
+                                };
+
+                            if matches!(decision, Decision::ConfirmAll) {
+                                confirm_all = true;
+                            }
+
+                            if let Decision::Deny(reason) = decision {
                                 (utils::text(format!("error: tool denied by user for reason \"{reason}\"")), true)
                             } else {
                                 self.renderer.set_status(Some(&format!("calling {}", t.name)));
