@@ -85,7 +85,7 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
             if status.is_empty() { String::new() } else { format!("{status} · ") },
             agent.save.as_ref().map_or(String::new(), |n| format!("{n} · ")),
             P::SYMBOL,
-            agent.model,
+            agent.model.rsplit_once('/').map_or(agent.model.as_str(), |(_, m)| m),
             agent.thinking,
             render::tokens(agent.usage.input_tokens + agent.usage.cache_creation_input_tokens + agent.usage.cache_read_input_tokens),
             render::tokens(agent.usage.cache_creation_input_tokens),
