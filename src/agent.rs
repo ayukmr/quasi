@@ -119,9 +119,15 @@ impl<P: Provider> Agent<P> {
 
         print!("{out}");
 
+        let model = if P::MODELS.contains(&save.model.as_str()) {
+            save.model
+        } else {
+            P::DEFAULT.to_string()
+        };
+
         Ok(Self {
+            model,
             tools,
-            model: save.model,
             thinking: save.thinking,
             renderer: renderer.clone(),
             provider: Provider::get(renderer)?,
