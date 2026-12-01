@@ -27,7 +27,7 @@ pub fn glow(text: &str) -> String {
 
     let output = Command::new("glow")
         .process_group(0)
-        .args(["-s", "auto", "-w", &cols().to_string(), "-"])
+        .args(["-s", "auto", "-w", &size().0.to_string(), "-"])
         .stdin(reader)
         .output()
         .unwrap();
