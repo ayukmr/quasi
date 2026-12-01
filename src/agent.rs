@@ -61,7 +61,7 @@ impl<T: Provider> Agent<T> {
         Ok(Self {
             provider,
             model: T::DEFAULT.to_string(),
-            thinking: "medium".to_string(),
+            thinking: "low".to_string(),
             renderer: renderer.clone(),
             tools: tools::tools(renderer)?,
             system: vec![
