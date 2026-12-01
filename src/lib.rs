@@ -1,5 +1,5 @@
 pub mod agent;
-pub mod oauth;
+pub mod provider;
 pub mod prompt;
 pub mod render;
 pub mod sse;

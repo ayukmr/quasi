@@ -1,3 +1,4 @@
+use std::sync::OnceLock;
 use std::{env, fs};
 use std::path::{Path, PathBuf};
 
@@ -6,19 +7,12 @@ use rustyline::history::MemHistory;
 use rustyline::{Config, Context, EditMode, Editor, Helper, Highlighter, Hinter, Validator};
 use rustyline::completion::{Completer, Pair};
 
+use crate::provider::Provider;
 use crate::{Agent, Renderer, utils};
 
-const MODELS: &[&str] = &["haiku-5-5", "sonnet-5-5", "opus-5-5", "fable-5-1"];
-const THINKS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
+pub const THINKS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
-const CMDS: &[(&str, Option<&[&str]>)] = &[
-    ("/save", None),
-    ("/model", Some(MODELS)),
-    ("/think", Some(THINKS)),
-    ("/incognito", None),
-    ("/yolo", None),
-    ("/reload", None),
-];
+pub static CMDS: OnceLock<&[(&str, Option<&[&str]>)]> = OnceLock::new();
 
 pub fn editor() -> Result<Editor<Complete, MemHistory>> {
     let config = Config::builder().edit_mode(EditMode::Vi).build();
@@ -29,12 +23,12 @@ pub fn editor() -> Result<Editor<Complete, MemHistory>> {
     Ok(rl)
 }
 
-pub fn prompt(prompt: &str, agent: &mut Agent, renderer: Renderer) -> Result<()> {
+pub fn prompt<T: Provider>(prompt: &str, agent: &mut Agent<T>, renderer: Renderer) -> Result<()> {
     if let Some(name) = prompt.strip_prefix("/save ") {
         agent.update_save(name)?;
         renderer.write_check(&format!("saving to {name}"));
     } else if let Some(model) = prompt.strip_prefix("/model ") {
-        if MODELS.contains(&model) {
+        if T::MODELS.contains(&model) {
             agent.model = model.to_string();
             renderer.write_check(&format!("model set to {model}"));
         } else {
@@ -128,9 +122,9 @@ impl Completer for Complete {
             return Ok((start + 1, files));
         }
 
-        let cmds: Vec<&str> = CMDS.iter().map(|(c, _)| *c).collect();
+        let cmds: Vec<&str> = CMDS.get().unwrap().iter().map(|(c, _)| *c).collect();
 
-        let poss = if let Some((_, Some(arg))) = CMDS.iter().find(|(c, _)| c == &prefix) {
+        let poss = if let Some((_, Some(arg))) = CMDS.get().unwrap().iter().find(|(c, _)| c == &prefix) {
             arg
         } else if !up_to.contains(' ') && up_to.starts_with('/') {
             cmds.as_slice()

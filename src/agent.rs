@@ -1,5 +1,5 @@
 use crate::{render, utils};
-use crate::oauth::Credentials;
+use crate::provider::Provider;
 use crate::render::{Decision, Renderer};
 use crate::sse::{self, Body, Content, Message, StrContent, OutputConfig, Role, StopReason, Thinking, Usage};
 use crate::tools::{self, Tool};
@@ -31,11 +31,11 @@ Do not quote the slug.
 Examples of valid responses: "renderer-fix", "bird-search", "http-client-test".
 Examples of invalid responses: "", " ", "unrelated-slug", "rnado_Mslug", "'quoted slug'"."#;
 
-pub struct Agent {
+pub struct Agent<T: Provider> {
     pub model: String,
     pub thinking: String,
     renderer: Renderer,
-    creds: Credentials,
+    provider: T,
     tools: Vec<Tool>,
     system: Vec<Content>,
     pub messages: Vec<Message>,
@@ -54,16 +54,18 @@ pub struct AgentSave {
     usage: Usage,
 }
 
-impl Agent {
-    pub fn new(renderer: Renderer) -> Result<Self> {
+impl<T: Provider> Agent<T> {
+    pub fn new(renderer: Renderer) -> Result<Agent<T>> {
+        let provider = Provider::get(renderer.clone())?;
+
         Ok(Self {
-            model: "sonnet-5-5".to_string(),
+            provider,
+            model: T::DEFAULT.to_string(),
             thinking: "medium".to_string(),
             renderer: renderer.clone(),
-            creds: Credentials::get(renderer.clone())?,
             tools: tools::tools(renderer)?,
             system: vec![
-                Content::Text { text: "You are Claude Code, Anthropic's official CLI for Claude.".to_string(), cache_control: None },
+                Content::Text { text: T::SYSTEM.to_string(), cache_control: None },
                 Content::Text { text: SYSTEM.to_string(), cache_control: None },
             ],
             messages: Vec::new(),
@@ -120,7 +122,7 @@ impl Agent {
             model: save.model,
             thinking: save.thinking,
             renderer: renderer.clone(),
-            creds: Credentials::get(renderer)?,
+            provider: Provider::get(renderer)?,
             system: save.system,
             messages: save.messages,
             usage: save.usage,
@@ -188,11 +190,11 @@ impl Agent {
                 .context("no message for naming")?;
 
         let raw = sse::complete(
-            "haiku-5-5",
+            T::MINI,
             SLUG_SYSTEM,
             &format!("<message>{msg}</message>"),
             32,
-            &mut self.creds,
+            &mut self.provider,
             self.renderer.clone(),
         )?;
 
@@ -219,7 +221,7 @@ impl Agent {
 
     fn body(&self) -> Body {
         Body {
-            model: format!("claude-{}", self.model),
+            model: self.model.clone(),
             max_tokens: 65_536,
             stream: true,
             system: self.system.clone(),
@@ -232,6 +234,7 @@ impl Agent {
             output_config: OutputConfig {
                 effort: self.thinking.clone(),
             },
+            provider_options: T::provider_options(),
         }
     }
 
@@ -255,7 +258,11 @@ impl Agent {
         );
 
         loop {
-            let resp = sse::req(&self.body().add_cache(), &mut self.creds, self.renderer.clone())?;
+            let resp = sse::req::<T>(
+                &self.body().add_cache(),
+                &mut self.provider,
+                self.renderer.clone(),
+            )?;
 
             self.usage.input_tokens += resp.usage.input_tokens;
             self.usage.cache_creation_input_tokens += resp.usage.cache_creation_input_tokens;

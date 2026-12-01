@@ -54,7 +54,7 @@ impl Tool {
                     .map(|(k, t, d)| (k, json!({ "type": t, "description": d })))
                     .collect::<HashMap<_, _>>(),
                 "required": self.required,
-            }
+            },
         })
     }
 }

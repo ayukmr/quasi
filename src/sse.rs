@@ -1,5 +1,5 @@
 use crate::{agent, tools};
-use crate::oauth::Credentials;
+use crate::provider::Provider;
 use crate::render::{self, Renderer};
 
 use std::collections::HashMap;
@@ -7,11 +7,9 @@ use std::io::{BufRead, BufReader, Read};
 use std::sync::atomic::Ordering;
 
 use anyhow::{Context, Result, bail};
-use minreq::{Request, ResponseLazy};
+use minreq::ResponseLazy;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-
-const API_URL: &str = "https://api.anthropic.com/v1/messages?beta=true";
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Body {
@@ -23,6 +21,8 @@ pub struct Body {
     pub messages: Vec<Message>,
     pub thinking: Thinking,
     pub output_config: OutputConfig,
+    #[serde(skip_serializing_if = "Option::is_none", rename = "providerOptions")]
+    pub provider_options: Option<Value>,
 }
 
 impl Body {
@@ -130,13 +130,13 @@ pub struct FileSource {
     pub data: String,
 }
 
-pub fn req(body: &Body, creds: &mut Credentials, renderer: Renderer) -> Result<Response> {
-    creds.ensure(renderer.clone())?;
+pub fn req<T: Provider>(body: &Body, provider: &mut impl Provider, renderer: Renderer) -> Result<Response> {
+    provider.ensure(renderer.clone())?;
 
     renderer.set_status(Some("contacting"));
 
     let json = serde_json::to_string(body)?;
-    let resp = add_headers(minreq::post(API_URL), creds)
+    let resp = provider.add_headers(minreq::post(T::API))
         .with_header("Accept", "text/event-stream")
         .with_body(json)
         .send_lazy()?;
@@ -154,44 +154,34 @@ pub fn req(body: &Body, creds: &mut Credentials, renderer: Renderer) -> Result<R
     handle_resp(resp, renderer)
 }
 
-pub fn complete(
+pub fn complete<T: Provider>(
     model: &str,
     system: &str,
     user: &str,
     max_tokens: u32,
-    creds: &mut Credentials,
+    provider: &mut T,
     renderer: Renderer,
 ) -> Result<String> {
-    creds.ensure(renderer.clone())?;
+    provider.ensure(renderer.clone())?;
 
     let json = json!({
-        "model": format!("claude-{model}"),
+        "model": model,
         "max_tokens": max_tokens,
         "thinking": { "type": "disabled" },
         "system": [
-            { "type": "text", "text": "You are Claude Code, Anthropic's official CLI for Claude." },
+            { "type": "text", "text": T::SYSTEM },
             { "type": "text", "text": system },
         ],
         "messages": [{ "role": "user", "content": user }],
     }).to_string();
 
-    let resp = add_headers(minreq::post(API_URL), creds)
+    let resp = provider.add_headers(minreq::post(T::API))
         .with_header("Accept", "application/json")
         .with_body(json)
         .send()?;
 
     let v: Value = serde_json::from_str(resp.as_str()?)?;
     v["content"][0]["text"].as_str().map(|s| s.trim().to_string()).context("invalid complete response")
-}
-
-fn add_headers(req: Request, creds: &Credentials) -> Request {
-    req
-        .with_header("Authorization", format!("Bearer {}", creds.access))
-        .with_header("Anthropic-Version", "2023-06-01")
-        .with_header("Anthropic-Beta", "claude-code-20250219,oauth-2025-04-20")
-        .with_header("Content-Type", "application/json")
-        .with_header("User-Agent", "claude-cli/2.1.280")
-        .with_header("X-App", "cli")
 }
 
 #[derive(Debug, Deserialize)]

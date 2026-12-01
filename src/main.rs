@@ -1,4 +1,8 @@
+use quasi::prompt::{CMDS, THINKS};
+use quasi::provider::Provider;
+use quasi::provider::vercel::Vercel;
 use quasi::{Agent, Renderer, agent, prompt, render, utils};
+use quasi::provider::anthropic::Anthropic;
 
 use std::{env, thread};
 use std::sync::atomic::Ordering;
@@ -29,11 +33,31 @@ fn main() -> Result<()> {
         }
     });
 
-    let mut agent = if let Some(name) = env::args().nth(1) {
-        Agent::load(renderer.clone(), &name)?
-    } else {
-        Agent::new(renderer.clone())?
-    };
+    let provider = env::var("QUASI_PROVIDER").unwrap_or_default();
+
+    match provider.as_str() {
+        "anthropic" => repl::<Anthropic>(renderer),
+        "vercel" => repl::<Vercel>(renderer),
+        _ => repl::<Anthropic>(renderer),
+    }
+}
+
+fn repl<T: Provider>(renderer: Renderer) -> Result<()> {
+    let mut agent: Agent<T> =
+        if let Some(name) = env::args().nth(1) {
+            Agent::load(renderer.clone(), &name)
+        } else {
+            Agent::new(renderer.clone())
+        }?;
+
+    let _ = CMDS.set(&[
+        ("/save", None),
+        ("/model", Some(T::MODELS)),
+        ("/think", Some(THINKS)),
+        ("/incognito", None),
+        ("/yolo", None),
+        ("/reload", None),
+    ]);
 
     let mut rl = prompt::editor()?;
     utils::set_echo(false);
@@ -56,9 +80,10 @@ fn main() -> Result<()> {
         let status = icons.join(" ");
 
         let readline = rl.readline(&format!(
-            "{}{}\x1b[38;5;173m\x1b[0m \x1b[1m{}\x1b[0m ({}) · \x1b[31m↑\x1b[0m{} (\x1b[31m↟\x1b[0m{}) \x1b[34m↓\x1b[0m{}\n\x1b[35m⟩\x1b[0m ",
+            "{}{}{} \x1b[1m{}\x1b[0m ({}) · \x1b[31m↑\x1b[0m{} (\x1b[31m↟\x1b[0m{}) \x1b[34m↓\x1b[0m{}\n\x1b[35m⟩\x1b[0m ",
             if status.is_empty() { "".to_string() } else { format!("{status} · ") },
             agent.save.as_ref().map_or("".to_string(), |n| format!("{n} · ")),
+            T::SYMBOL,
             agent.model,
             agent.thinking,
             render::tokens(agent.usage.input_tokens),

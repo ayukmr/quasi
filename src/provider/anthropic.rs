@@ -1,7 +1,6 @@
-use crate::utils;
+use crate::provider::Provider;
 use crate::render::Renderer;
 
-use std::fs;
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
@@ -9,8 +8,9 @@ use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use tiny_http::Response;
 
 const CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 const SCOPES: &str = "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload";
@@ -23,14 +23,14 @@ const REDIRECT_HOST: &str = "http://localhost:33541";
 const REDIRECT_PATH: &str = "/callback";
 
 #[derive(Debug, Deserialize, Serialize)]
-pub struct Credentials {
-    pub access: String,
+pub struct Anthropic {
+    access: String,
     refresh: String,
     expires: SystemTime,
 }
 
 #[derive(Deserialize)]
-struct AnthropicCredentials {
+struct Credentials {
     access_token: String,
     refresh_token: String,
     expires_in: u64,
@@ -55,12 +55,20 @@ impl Pkce {
     }
 }
 
-impl Credentials {
-    pub fn get(renderer: Renderer) -> Result<Self> {
+impl Provider for Anthropic {
+    const NAME: &str = "anthropic";
+    const API: &str = "https://api.anthropic.com/v1/messages?beta=true";
+    const SYMBOL: &str = "\x1b[38;5;173m\x1b[0m";
+    const SYSTEM: &str = "You are Claude Code, Anthropic's official CLI for Claude.";
+    const DEFAULT: &str = "claude-sonnet-5-5";
+    const MINI: &str = "claude-haiku-5-5";
+    const MODELS: &[&str] = &["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1"];
+
+    fn get(renderer: Renderer) -> Result<Self> {
         Self::load().or_else(|_| Self::from_login(renderer.clone()))
     }
 
-    pub fn ensure(&mut self, renderer: Renderer) -> Result<()> {
+    fn ensure(&mut self, renderer: Renderer) -> Result<()> {
         if self.expires <= SystemTime::now() {
             if let Ok(loaded) = Self::load() && loaded.expires > SystemTime::now() {
                 *self = loaded;
@@ -73,24 +81,22 @@ impl Credentials {
         Ok(())
     }
 
-    fn load() -> Result<Self> {
-        let file = utils::config_dir().join("creds.json");
-        let json = fs::read_to_string(file)?;
-        let creds = serde_json::from_str(&json)?;
-
-        Ok(creds)
+    fn add_headers(&mut self, req: minreq::Request) -> minreq::Request {
+        req
+            .with_header("Authorization", format!("Bearer {}", self.access))
+            .with_header("Anthropic-Version", "2023-06-01")
+            .with_header("Anthropic-Beta", "claude-code-20250219,oauth-2025-04-20")
+            .with_header("Content-Type", "application/json")
+            .with_header("User-Agent", "claude-cli/2.1.280")
+            .with_header("X-App", "cli")
     }
 
-    fn save(&self) -> Result<()> {
-        let json = serde_json::to_string_pretty(self)?;
-
-        let dir = utils::config_dir();
-        fs::create_dir_all(&dir)?;
-        fs::write(dir.join("creds.json"), json)?;
-
-        Ok(())
+    fn provider_options() -> Option<Value> {
+        None
     }
+}
 
+impl Anthropic {
     fn from_login(renderer: Renderer) -> Result<Self> {
         let redirect_url = format!("{REDIRECT_HOST}{REDIRECT_PATH}");
         let pkce = Pkce::generate();
@@ -144,12 +150,12 @@ impl Credentials {
                 if code.is_none() || state != Some(pkce.state.clone()) {
                     bail!("query params mismatch");
                 }
-                req.respond(tiny_http::Response::from_string("registered with quasi ✓"))?;
+                req.respond(Response::from_string("registered with quasi ✓"))?;
 
                 break code;
             }
 
-            let _ = req.respond(tiny_http::Response::empty(404));
+            let _ = req.respond(Response::empty(404));
         };
 
         let creds = Self::from_auth_code(&code.unwrap(), &pkce)?;
@@ -208,7 +214,7 @@ impl Credentials {
     }
 
     fn from_api(json: &str) -> Result<Self> {
-        let creds: AnthropicCredentials = serde_json::from_str(json)
+        let creds: Credentials = serde_json::from_str(json)
             .with_context(|| format!("failed to parse: {}", json.trim_end()))?;
 
         Ok(Self {
