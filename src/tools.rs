@@ -116,7 +116,7 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
         ),
         Tool::create(
             "bash_unsafe",
-            "Execute a bash command that needs write access. Use only for commands with side effects: builds, tests, installs, chmod, mv, mkdir. Never use to directly create or change file contents in any way, use edit/write instead. Returns stdout and stderr.",
+            "Execute a bash command that needs write access. Use only for commands with side effects: builds, installs, chmod, mv, mkdir. Never use to directly create or change file contents in any way, use edit/write instead. Returns stdout and stderr.",
             vec![
                 ("command", "string", "Bash command to execute"),
             ],

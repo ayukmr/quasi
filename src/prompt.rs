@@ -23,12 +23,12 @@ pub fn editor() -> Result<Editor<Complete, MemHistory>> {
     Ok(rl)
 }
 
-pub fn prompt<T: Provider>(prompt: &str, agent: &mut Agent<T>, renderer: Renderer) -> Result<()> {
+pub fn prompt<P: Provider>(prompt: &str, agent: &mut Agent<P>, renderer: Renderer) -> Result<()> {
     if let Some(name) = prompt.strip_prefix("/save ") {
         agent.update_save(name)?;
         renderer.write_check(&format!("saving to {name}"));
     } else if let Some(model) = prompt.strip_prefix("/model ") {
-        if T::MODELS.contains(&model) {
+        if P::MODELS.contains(&model) {
             agent.model = model.to_string();
             renderer.write_check(&format!("model set to {model}"));
         } else {

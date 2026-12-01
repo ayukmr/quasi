@@ -1,6 +1,7 @@
-use crate::{agent, tools};
+use crate::agent;
 use crate::provider::Provider;
 use crate::render::{self, Renderer};
+use crate::tools::Tool;
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
@@ -130,13 +131,13 @@ pub struct FileSource {
     pub data: String,
 }
 
-pub fn req<T: Provider>(body: &Body, provider: &mut impl Provider, renderer: Renderer) -> Result<Response> {
+pub fn req<P: Provider>(body: &Body, provider: &mut P, tools: &Vec<Tool>, renderer: Renderer) -> Result<Response> {
     provider.ensure(renderer.clone())?;
 
     renderer.set_status(Some("contacting"));
 
     let json = serde_json::to_string(body)?;
-    let resp = provider.add_headers(minreq::post(T::API))
+    let resp = provider.add_headers(minreq::post(P::API))
         .with_header("Accept", "text/event-stream")
         .with_body(json)
         .send_lazy()?;
@@ -151,15 +152,15 @@ pub fn req<T: Provider>(body: &Body, provider: &mut impl Provider, renderer: Ren
         bail!("api status {stat}: {msg}");
     }
 
-    handle_resp(resp, renderer)
+    handle_resp(resp, tools, renderer)
 }
 
-pub fn complete<T: Provider>(
+pub fn complete<P: Provider>(
     model: &str,
     system: &str,
     user: &str,
     max_tokens: u32,
-    provider: &mut T,
+    provider: &mut P,
     renderer: Renderer,
 ) -> Result<String> {
     provider.ensure(renderer.clone())?;
@@ -169,13 +170,13 @@ pub fn complete<T: Provider>(
         "max_tokens": max_tokens,
         "thinking": { "type": "disabled" },
         "system": [
-            { "type": "text", "text": T::SYSTEM },
+            { "type": "text", "text": P::SYSTEM },
             { "type": "text", "text": system },
         ],
         "messages": [{ "role": "user", "content": user }],
     }).to_string();
 
-    let resp = provider.add_headers(minreq::post(T::API))
+    let resp = provider.add_headers(minreq::post(P::API))
         .with_header("Accept", "application/json")
         .with_body(json)
         .send()?;
@@ -251,15 +252,13 @@ pub struct Usage {
     pub output_tokens: u32,
 }
 
-fn handle_resp(resp: ResponseLazy, renderer: Renderer) -> Result<Response> {
+fn handle_resp(resp: ResponseLazy, tools: &Vec<Tool>, renderer: Renderer) -> Result<Response> {
     let mut reader = BufReader::new(resp);
     let mut content = Vec::new();
 
     let mut line = Vec::new();
     let mut cur = None;
     let mut json_buf = String::new();
-
-    let tools = tools::tools(renderer.clone())?;
 
     let (stop_reason, usage) = loop {
         let mut finish = |interrupt: bool| -> Result<()> {
@@ -332,7 +331,7 @@ fn handle_resp(resp: ResponseLazy, renderer: Renderer) -> Result<Response> {
                         *thinking += &delta;
 
                         if !delta.trim().is_empty() {
-                            renderer.write_full(&render::dimmed(thinking));
+                            renderer.write_full(&render::thinking(thinking));
                         }
                     }
                     ContentDelta::SignatureDelta { delta } if let Some(Content::Thinking { signature, .. }) = cur.as_mut() => {

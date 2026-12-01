@@ -1,7 +1,7 @@
+use quasi::{Agent, Renderer, agent, prompt, render, utils};
 use quasi::prompt::{CMDS, THINKS};
 use quasi::provider::Provider;
 use quasi::provider::vercel::Vercel;
-use quasi::{Agent, Renderer, agent, prompt, render, utils};
 use quasi::provider::anthropic::Anthropic;
 
 use std::{env, thread};
@@ -42,8 +42,8 @@ fn main() -> Result<()> {
     }
 }
 
-fn repl<T: Provider>(renderer: Renderer) -> Result<()> {
-    let mut agent: Agent<T> =
+fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
+    let mut agent: Agent<P> =
         if let Some(name) = env::args().nth(1) {
             Agent::load(renderer.clone(), &name)
         } else {
@@ -52,7 +52,7 @@ fn repl<T: Provider>(renderer: Renderer) -> Result<()> {
 
     let _ = CMDS.set(&[
         ("/save", None),
-        ("/model", Some(T::MODELS)),
+        ("/model", Some(P::MODELS)),
         ("/think", Some(THINKS)),
         ("/incognito", None),
         ("/yolo", None),
@@ -81,9 +81,9 @@ fn repl<T: Provider>(renderer: Renderer) -> Result<()> {
 
         let readline = rl.readline(&format!(
             "{}{}{} \x1b[1m{}\x1b[0m ({}) · \x1b[31m↑\x1b[0m{} (\x1b[31m↟\x1b[0m{}) \x1b[34m↓\x1b[0m{}\n\x1b[35m⟩\x1b[0m ",
-            if status.is_empty() { "".to_string() } else { format!("{status} · ") },
-            agent.save.as_ref().map_or("".to_string(), |n| format!("{n} · ")),
-            T::SYMBOL,
+            if status.is_empty() { String::new() } else { format!("{status} · ") },
+            agent.save.as_ref().map_or(String::new(), |n| format!("{n} · ")),
+            P::SYMBOL,
             agent.model,
             agent.thinking,
             render::tokens(agent.usage.input_tokens),

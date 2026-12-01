@@ -73,22 +73,46 @@ pub fn tokens(n: u32) -> String {
     }
 }
 
-pub fn dimmed(s: &str) -> String {
-    s.split('\n')
-        .map(|l| format!("\x1b[2m{l}\x1b[0m"))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn cols() -> usize {
+fn size() -> (usize, usize) {
     terminal_size::terminal_size()
-        .map(|(w, _)| w.0 as usize)
-        .unwrap_or(80)
+        .map(|(w, h)| (w.0 as usize, h.0 as usize))
+        .unwrap_or((80, 24))
 }
 
 fn rows(s: &str) -> usize {
-    let cols = cols();
+    let cols = size().0;
     s.split("\n").map(|l| ansi_width::ansi_width(l).max(1).div_ceil(cols)).sum()
+}
+
+pub fn thinking(full: &str) -> String {
+    let split: Vec<&str> = full.split("\n").collect();
+
+    let mut n = 0;
+    let (cols, rows) = size();
+
+    let i = split
+        .iter()
+        .rposition(|l| {
+            n += ansi_width::ansi_width(l).max(1).div_ceil(cols);
+            n > rows / 3
+        })
+        .unwrap_or(0);
+
+    let mut shown = split[i..]
+        .iter()
+        .map(|l| if l.trim().is_empty() { String::new() } else { format!("\x1b[2m{l}\x1b[0m") })
+        .collect::<Vec<_>>();
+
+    let hidden = split.len() - shown.len();
+    if hidden > 0 {
+        shown.insert(0, format!(
+            "\x1b[1;2m• {} more line{}...\x1b[0m",
+            hidden,
+            if hidden == 1 { "" } else { "s" },
+        ));
+    }
+
+    shown.join("\n").trim().to_string()
 }
 
 pub fn tool(name: &str, tool: Option<&Tool>, input: &HashMap<String, Value>) -> (String, bool) {
