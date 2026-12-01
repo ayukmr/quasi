@@ -92,7 +92,7 @@ impl<P: Provider> Agent<P> {
                     Content::Text { text, .. } => {
                         match msg.role {
                             Role::User => {
-                                out.insert_str(0, &format!("\n\x1b[35m⟩\x1b[0m {text}\n"));
+                                out.insert_str(0, &format!("\n{}\n", render::indent(text)));
                             }
                             Role::Assistant => {
                                 out.insert_str(0, &format!("{}\n", render::glow(text)));
@@ -269,6 +269,7 @@ impl<P: Provider> Agent<P> {
 
             self.usage.input_tokens += resp.usage.input_tokens;
             self.usage.cache_creation_input_tokens += resp.usage.cache_creation_input_tokens;
+            self.usage.cache_read_input_tokens += resp.usage.cache_read_input_tokens;
             self.usage.output_tokens += resp.usage.output_tokens;
 
             self.messages.push(Message { role: Role::Assistant, content: resp.content });

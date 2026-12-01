@@ -4,7 +4,8 @@ use quasi::provider::Provider;
 use quasi::provider::vercel::Vercel;
 use quasi::provider::anthropic::Anthropic;
 
-use std::{env, thread};
+use std::io::Write;
+use std::{env, io, thread};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -79,23 +80,31 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
         }
         let status = icons.join(" ");
 
-        let readline = rl.readline(&format!(
-            "{}{}{} \x1b[1m{}\x1b[0m ({}) · \x1b[31m↑\x1b[0m{} (\x1b[31m↟\x1b[0m{}) \x1b[34m↓\x1b[0m{}\n\x1b[35m⟩\x1b[0m ",
+        let line = &format!(
+            "{}{}{} \x1b[1m{}\x1b[0m \x1b[2m({})\x1b[0m · \x1b[2m↑\x1b[0m{}/\x1b[2m↟\x1b[0m{}/\x1b[2m⟳\x1b[0m{} \x1b[2m↓\x1b[0m{}\n\x1b[35m⟩\x1b[0m ",
             if status.is_empty() { String::new() } else { format!("{status} · ") },
             agent.save.as_ref().map_or(String::new(), |n| format!("{n} · ")),
             P::SYMBOL,
             agent.model,
             agent.thinking,
-            render::tokens(agent.usage.input_tokens),
+            render::tokens(agent.usage.input_tokens + agent.usage.cache_creation_input_tokens + agent.usage.cache_read_input_tokens),
             render::tokens(agent.usage.cache_creation_input_tokens),
+            render::tokens(agent.usage.cache_read_input_tokens),
             render::tokens(agent.usage.output_tokens),
-        ));
+        );
+        let readline = rl.readline(line);
 
         match readline {
             Ok(prompt) => {
                 if prompt.trim().is_empty() {
                     continue;
                 }
+
+                let up = render::rows(&format!("{line}{prompt}"));
+                print!("\x1b[{up}A\r\x1b[J");
+                print!("{}\n", render::indent(&prompt));
+                io::stdout().flush().ok();
+
                 let res = prompt::prompt(&prompt, &mut agent, renderer.clone());
 
                 if let Err(e) = res {

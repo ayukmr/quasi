@@ -73,13 +73,42 @@ pub fn tokens(n: u32) -> String {
     }
 }
 
+pub fn indent(s: &str) -> String {
+    let mut iter = s.chars().peekable();
+    let mut out = Vec::new();
+
+    let cols = size().0;
+    let mut cur = String::new();
+
+    while let Some(c) = iter.peek() {
+        let new = format!("{cur}{}", c);
+        let fits = cols - ansi_width::ansi_width(&new) >= 2;
+
+        if c != &'\n' && fits {
+            cur = new;
+        } else {
+            out.push(format!("\x1b[35m┃\x1b[0m {cur}"));
+            cur = String::new();
+        }
+
+        if c == &'\n' || fits {
+            iter.next().unwrap();
+        }
+    }
+    if !cur.is_empty() {
+        out.push(format!("\x1b[35m┃\x1b[0m {cur}"));
+    }
+
+    out.join("\n")
+}
+
 fn size() -> (usize, usize) {
     terminal_size::terminal_size()
         .map(|(w, h)| (w.0 as usize, h.0 as usize))
         .unwrap_or((80, 24))
 }
 
-fn rows(s: &str) -> usize {
+pub fn rows(s: &str) -> usize {
     let cols = size().0;
     s.split("\n").map(|l| ansi_width::ansi_width(l).max(1).div_ceil(cols)).sum()
 }
