@@ -37,14 +37,14 @@ pub fn prompt<P: Provider>(prompt: &str, agent: &mut Agent<P>, renderer: Rendere
             agent.model = model.to_string();
             renderer.write_check(&format!("model set to {model}"));
         } else {
-            renderer.write_cross(&format!("invalid model id '{model}'"));
+            renderer.write_cross(&format!("invalid model id \"{model}\""));
         }
     } else if let Some(think) = prompt.strip_prefix("/think ") {
         if THINKS.contains(&think) {
             agent.thinking = think.to_string();
             renderer.write_check(&format!("thinking set to {think}"));
         } else {
-            renderer.write_cross(&format!("invalid thinking level '{think}'"));
+            renderer.write_cross(&format!("invalid thinking level \"{think}\""));
         }
     } else if prompt == "/incognito" {
         agent.incognito = !agent.incognito;

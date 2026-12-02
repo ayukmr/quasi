@@ -208,10 +208,26 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
     Ok(tools)
 }
 
+fn str_arg(args: &HashMap<String, Value>, key: &str) -> Result<String> {
+    args
+        .get(key)
+        .context(format!("{key}: omitted"))?
+        .as_str()
+        .map(|s| s.to_string())
+        .context(format!("{key}: wrong type"))
+}
+
+fn u64_opt_arg(args: &HashMap<String, Value>, key: &str) -> Result<Option<u64>> {
+    args
+        .get(key)
+        .map(|o| o.as_u64().context("offset: wrong type"))
+        .transpose()
+}
+
 fn read(args: HashMap<String, Value>) -> Result<Vec<Content>> {
-    let path = utils::expand_tilde(args.get("path").context("path: omitted")?.as_str().context("path: wrong type")?);
-    let offset = args.get("offset").map(|o| o.as_u64().context("offset: wrong type")).transpose()?;
-    let limit = args.get("limit").map(|o| o.as_u64().context("limit: wrong type")).transpose()?;
+    let path = utils::expand_tilde(&str_arg(&args, "path")?);
+    let offset = u64_opt_arg(&args, "offset")?;
+    let limit = u64_opt_arg(&args, "limit")?;
 
     let content = fs::read(path)?;
 
@@ -260,9 +276,9 @@ fn read(args: HashMap<String, Value>) -> Result<Vec<Content>> {
 }
 
 fn render_read(args: HashMap<String, Value>) -> Result<String> {
-    let path = utils::expand_tilde(args.get("path").context("path: omitted")?.as_str().context("path: wrong type")?);
-    let offset = args.get("offset").map(|o| o.as_u64().context("offset: wrong type")).transpose()?;
-    let limit = args.get("limit").map(|o| o.as_u64().context("limit: wrong type")).transpose()?;
+    let path = utils::expand_tilde(&str_arg(&args, "path")?);
+    let offset = u64_opt_arg(&args, "offset")?;
+    let limit = u64_opt_arg(&args, "limit")?;
 
     Ok(format!(
         "\x1b[1mreading\x1b[0m \x1b[36m{}\x1b[0m{}{}",
@@ -273,48 +289,48 @@ fn render_read(args: HashMap<String, Value>) -> Result<String> {
 }
 
 fn write(args: HashMap<String, Value>) -> Result<Vec<Content>> {
-    let path = &utils::expand_tilde(args.get("path").context("path: omitted")?.as_str().context("path: wrong type")?);
-    let content = args.get("content").context("content: omitted")?.as_str().context("content: wrong type")?;
+    let path = utils::expand_tilde(&str_arg(&args, "path")?);
+    let content = str_arg(&args, "content")?;
 
-    fs::create_dir_all(PathBuf::from(path).parent().unwrap())?;
-    fs::write(path, content)?;
+    fs::create_dir_all(PathBuf::from(&path).parent().unwrap())?;
+    fs::write(&path, content)?;
 
-    Ok(utils::text(format!("successfully wrote to {}", path.to_string_lossy())))
+    Ok(utils::text(format!("successfully wrote to {}", &path.to_string_lossy())))
 }
 
 fn render_write(args: HashMap<String, Value>) -> Result<String> {
-    let path = &utils::expand_tilde(args.get("path").context("path: omitted")?.as_str().context("path: wrong type")?);
-    let content = args.get("content").context("content: omitted")?.as_str().context("content: wrong type")?;
+    let path = utils::expand_tilde(&str_arg(&args, "path")?);
+    let content = str_arg(&args, "content")?;
 
-    let syn = render::bat(content, &["-n", "--file-name", &path.to_string_lossy()]);
+    let syn = render::bat(&content, &["-n", "--file-name", &path.to_string_lossy()]);
 
-    Ok(format!("\x1b[1mwriting\x1b[0m \x1b[36m{}\x1b[0m:\n{}", path.to_string_lossy(), syn))
+    Ok(format!("\x1b[1mwriting\x1b[0m \x1b[36m{}\x1b[0m:\n{}", &path.to_string_lossy(), syn))
 }
 
 fn edit(args: HashMap<String, Value>) -> Result<Vec<Content>> {
-    let path = &utils::expand_tilde(args.get("path").context("path: omitted")?.as_str().context("path: wrong type")?);
-    let old = args.get("old_text").context("old_text: omitted")?.as_str().context("old_text: wrong type")?;
-    let new = args.get("new_text").context("new_text: omitted")?.as_str().context("new_text: wrong type")?;
+    let path = utils::expand_tilde(&str_arg(&args, "path")?);
+    let old = str_arg(&args, "old_text")?;
+    let new = str_arg(&args, "new_text")?;
 
-    let content = fs::read_to_string(path)?;
-    let replaced = content.replacen(old, new, 1);
+    let content = fs::read_to_string(&path)?;
+    let replaced = content.replacen(&old, &new, 1);
 
     if content == replaced {
         bail!("old_text does not exist in file");
     }
 
-    fs::write(path, replaced)?;
+    fs::write(&path, replaced)?;
 
-    Ok(utils::text(format!("successfully replaced text in {}", path.to_string_lossy())))
+    Ok(utils::text(format!("successfully replaced text in {}", &path.to_string_lossy())))
 }
 
 fn render_edit(args: HashMap<String, Value>) -> Result<String> {
-    let path = &utils::expand_tilde(args.get("path").context("path: omitted")?.as_str().context("path: wrong type")?);
-    let old = args.get("old_text").context("old_text: omitted")?.as_str().context("old_text: wrong type")?;
-    let new = args.get("new_text").context("new_text: omitted")?.as_str().context("new_text: wrong type")?;
+    let path = utils::expand_tilde(&str_arg(&args, "path")?);
+    let old = str_arg(&args, "old_text")?;
+    let new = str_arg(&args, "new_text")?;
 
-    let content = fs::read_to_string(path)?;
-    let start = content.find(old).context("old_text does not exist in file")?;
+    let content = fs::read_to_string(&path)?;
+    let start = content.find(&old).context("old_text does not exist in file")?;
     let end = start + old.len();
 
     let lines_start = content[..start].rfind('\n').map_or(0, |i| i + 1);
@@ -323,10 +339,10 @@ fn render_edit(args: HashMap<String, Value>) -> Result<String> {
     let prefix = &content[lines_start..start];
     let suffix = &content[end..lines_end];
 
-    let diff_old = format_diff(prefix, suffix, old, "-", "31", "41");
-    let diff_new = format_diff(prefix, suffix, new, "+", "32", "42");
+    let diff_old = format_diff(prefix, suffix, &old, "-", "31", "41");
+    let diff_new = format_diff(prefix, suffix, &new, "+", "32", "42");
 
-    Ok(format!("\x1b[1mediting\x1b[0m \x1b[36m{}\x1b[0m:\n{diff_old}\n{diff_new}", path.to_string_lossy()))
+    Ok(format!("\x1b[1mediting\x1b[0m \x1b[36m{}\x1b[0m:\n{diff_old}\n{diff_new}", &path.to_string_lossy()))
 }
 
 fn format_diff(prefix: &str, suffix: &str, mid: &str, marker: &str, fg: &str, hl: &str) -> String {
@@ -377,20 +393,20 @@ const SANDBOX: &str = r#"(version 1)
   (regex #"^/dev/fd/"))"#;
 
 fn bash(args: HashMap<String, Value>) -> Result<Vec<Content>> {
-    let command = args.get("command").context("command: omitted")?.as_str().context("command: wrong type")?;
+    let command = str_arg(&args, "command")?;
 
     let output = Command::new("sandbox-exec")
         .args(["-p", SANDBOX])
-        .args(["bash", "-c", command])
+        .args(["bash", "-c", &command])
         .output()?;
 
     Ok(bash_helper(output))
 }
 
 fn render_bash(args: HashMap<String, Value>) -> Result<String> {
-    let command = args.get("command").context("command: omitted")?.as_str().context("command: wrong type")?;
+    let command = str_arg(&args, "command")?;
 
-    let fmt = render::bat(command, &["-l", "bash"])
+    let fmt = render::bat(&command, &["-l", "bash"])
         .lines()
         .enumerate()
         .map(|(i, l)| format!("\x1b[1m{}\x1b[0m {l}", if i == 0 { "$" } else { ">" }))
@@ -401,19 +417,19 @@ fn render_bash(args: HashMap<String, Value>) -> Result<String> {
 }
 
 fn bash_unsafe(args: HashMap<String, Value>) -> Result<Vec<Content>> {
-    let command = args.get("command").context("command: omitted")?.as_str().context("command: wrong type")?;
+    let command = str_arg(&args, "command")?;
 
     let output = Command::new("bash")
-        .args(["-c", command])
+        .args(["-c", &command])
         .output()?;
 
     Ok(bash_helper(output))
 }
 
 fn render_bash_unsafe(args: HashMap<String, Value>) -> Result<String> {
-    let command = args.get("command").context("command: omitted")?.as_str().context("command: wrong type")?;
+    let command = str_arg(&args, "command")?;
 
-    let fmt = render::bat(command, &["-l", "bash"])
+    let fmt = render::bat(&command, &["-l", "bash"])
         .lines()
         .enumerate()
         .map(|(i, l)| format!("\x1b[1;31m{}\x1b[0m {l}", if i == 0 { "$" } else { ">" }))

@@ -18,7 +18,12 @@ impl Provider for Vercel {
     const SYSTEM: &str = "";
     const DEFAULT: &str = "deepseek/deepseek-v4.1-flash-1017";
     const MINI: &str = "deepseek/deepseek-v4-flash-0731";
-    const MODELS: &[&str] = &["deepseek/deepseek-v4.1-flash-1017"];
+    const MODELS: &[&str] = &[
+        "deepseek/deepseek-v4.1-flash-1017",
+        "zai/glm-5.3-flash",
+        "moonshotai/kimi-k3.1-pro",
+        "amazon/ergo-1.0",
+    ];
 
     fn get(renderer: Renderer) -> Result<Self> {
         Self::load().or_else(|_| Ok(Self::prompt(renderer)))
