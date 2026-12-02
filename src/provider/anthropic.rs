@@ -215,7 +215,7 @@ impl Anthropic {
 
     fn from_api(json: &str) -> Result<Self> {
         let creds: Credentials = serde_json::from_str(json)
-            .with_context(|| format!("failed to parse: {}", json.trim_end()))?;
+            .with_context(|| format!("failed to parse {json}"))?;
 
         Ok(Self {
             access: creds.access_token,
