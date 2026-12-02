@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use rustyline::history::MemHistory;
-use rustyline::{Config, Context, EditMode, Editor, Helper, Highlighter, Hinter, Validator};
+use rustyline::{Cmd, ConditionalEventHandler, Config, Context, EditMode, Editor, EventHandler, Helper, Highlighter, Hinter, KeyCode, KeyEvent, Modifiers, Validator};
 use rustyline::completion::{Completer, Pair};
 
 use crate::provider::Provider;
@@ -18,7 +18,12 @@ pub fn editor() -> Result<Editor<Complete, MemHistory>> {
     let config = Config::builder().edit_mode(EditMode::Vi).build();
 
     let mut rl = Editor::with_config(config)?;
+
     rl.set_helper(Some(Complete));
+    rl.bind_sequence(
+        KeyEvent(KeyCode::Char('d'), Modifiers::CTRL),
+        EventHandler::Conditional(Box::new(EofHandler)),
+    );
 
     Ok(rl)
 }
@@ -139,5 +144,19 @@ impl Completer for Complete {
             .collect();
 
         Ok((start, matches))
+    }
+}
+
+struct EofHandler;
+
+impl ConditionalEventHandler for EofHandler {
+    fn handle(
+        &self,
+        _evt: &rustyline::Event,
+        _n: rustyline::RepeatCount,
+        _positive: bool,
+        ctx: &rustyline::EventContext,
+    ) -> Option<Cmd> {
+        Some(if ctx.line().is_empty() { Cmd::EndOfFile } else { Cmd::Noop })
     }
 }
