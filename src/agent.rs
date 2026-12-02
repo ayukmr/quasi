@@ -128,7 +128,10 @@ impl<P: Provider> Agent<P> {
             thinking: save.thinking,
             renderer: renderer.clone(),
             provider: Provider::get(renderer)?,
-            system: save.system,
+            system: vec![
+                Content::Text { text: P::SYSTEM.to_string(), cache_control: None },
+                Content::Text { text: SYSTEM.to_string(), cache_control: None },
+            ],
             messages: save.messages,
             usage: save.usage,
             incognito: false,
