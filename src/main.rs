@@ -100,7 +100,7 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
                     continue;
                 }
 
-                let up = render::rows(&format!("{line}{prompt}"));
+                let up = render::rows(&format!("{line}{prompt} "));
                 print!("\x1b[{up}A\r\x1b[J");
                 print!("{}\n", render::indent(&prompt));
                 io::stdout().flush().ok();
