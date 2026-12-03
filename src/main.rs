@@ -61,12 +61,12 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
     ]);
 
     let mut rl = prompt::editor()?;
-    utils::set_echo(false);
+    let _ = utils::set_echo(false);
 
     loop {
         renderer.reset();
 
-        utils::flush_input();
+        let _ = utils::flush_input();
 
         let mut icons = Vec::new();
         if agent::INTERRUPTED.load(Ordering::SeqCst) {

@@ -292,7 +292,7 @@ impl Renderer {
         self.flush();
         let _guard = self.state();
 
-        utils::flush_input();
+        let _ = utils::flush_input();
         let mut rl = DefaultEditor::new().unwrap();
 
         loop {

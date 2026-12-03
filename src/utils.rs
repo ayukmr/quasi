@@ -1,9 +1,12 @@
 use crate::sse::Content;
 
-use std::{env, path::Path};
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::{env, io};
 use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use anyhow::Result;
+use nix::sys::termios::{self, LocalFlags};
 
 fn home() -> PathBuf {
     PathBuf::from(env::var_os("HOME").unwrap())
@@ -47,21 +50,17 @@ pub fn compact_tilde(p: &Path) -> String {
     }.to_string_lossy().to_string()
 }
 
-pub fn set_echo(on: bool) {
-    unsafe {
-        let mut t: libc::termios = std::mem::zeroed();
-        if libc::tcgetattr(libc::STDIN_FILENO, &mut t) != 0 {
-            return;
-        }
-
-        if on {
-            t.c_lflag |= libc::ECHO;
-        } else {
-            t.c_lflag &= !libc::ECHO;
-        }
-
-        libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &t);
+pub fn set_echo(on: bool) -> Result<()> {
+    let mut cfg = termios::tcgetattr(io::stdin())?;
+    if on {
+        cfg.local_flags.insert(LocalFlags::ECHO);
+    } else {
+        cfg.local_flags.remove(LocalFlags::ECHO);
     }
+
+    termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &cfg)?;
+
+    Ok(())
 }
 
 pub fn check(cmd: &str) -> bool {
@@ -74,8 +73,9 @@ pub fn check(cmd: &str) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-pub fn flush_input() {
-    unsafe { libc::tcflush(libc::STDIN_FILENO, libc::TCIFLUSH); }
+pub fn flush_input() -> Result<()> {
+    termios::tcflush(io::stdin(), termios::FlushArg::TCIFLUSH)?;
+    Ok(())
 }
 
 pub fn text(s: String) -> Vec<Content> {

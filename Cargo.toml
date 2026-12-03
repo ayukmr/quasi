@@ -9,9 +9,9 @@ anyhow = "1.0.104"
 base64 = "0.23.1"
 ctrlc = "3.5.2"
 infer = { version = "0.22.0", default-features = false }
-libc = "0.2.191"
 minreq = { version = "3.0.0", features = ["https"] }
 mlua = { version = "0.12.2", features = ["lua54", "vendored", "serialize"] }
+nix = { version = "0.32.0", features = ["term"] }
 partial-json-fixer = "0.5"
 rand = "0.10.3"
 rustyline = { version = "19.0.0", default-features = false, features = ["derive", "custom-bindings"] }
