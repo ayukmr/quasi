@@ -1,162 +1,316 @@
-use std::sync::OnceLock;
-use std::{env, fs};
-use std::path::{Path, PathBuf};
+use crate::{handler, render};
 
-use anyhow::Result;
-use rustyline::history::MemHistory;
-use rustyline::{Cmd, ConditionalEventHandler, Config, Context, EditMode, Editor, EventHandler, Helper, Highlighter, Hinter, KeyCode, KeyEvent, Modifiers, Validator};
-use rustyline::completion::{Completer, Pair};
+use std::io::{self, Write};
 
-use crate::provider::Provider;
-use crate::{Agent, Renderer, utils};
+use anyhow::{Result, bail};
+use nix::unistd;
+use nix::sys::termios;
+use unicode_segmentation::UnicodeSegmentation;
 
-pub const THINKS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
+pub fn prompt(status: &str) -> Result<String> {
+    let orig = termios::tcgetattr(io::stdin())?;
 
-pub static CMDS: OnceLock<&[(&str, Option<&[&str]>)]> = OnceLock::new();
+    let mut cfg = orig.clone();
+    termios::cfmakeraw(&mut cfg);
+    termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &cfg)?;
 
-pub fn editor() -> Result<Editor<Complete, MemHistory>> {
-    let config = Config::builder().edit_mode(EditMode::Vi).build();
+    let mut out = Vec::new();
 
-    let mut rl = Editor::with_config(config)?;
+    let mut byte = [0u8; 1];
+    let mut esc: Option<String> = None;
+    let mut paste = false;
 
-    rl.set_helper(Some(Complete));
-    rl.bind_sequence(
-        KeyEvent(KeyCode::Char('d'), Modifiers::CTRL),
-        EventHandler::Conditional(Box::new(EofHandler)),
-    );
+    let mut cursor = 0;
 
-    Ok(rl)
-}
+    let mut full = String::new();
+    let mut old = String::new();
 
-pub fn prompt<P: Provider>(prompt: &str, agent: &mut Agent<P>, renderer: Renderer) -> Result<()> {
-    if let Some(name) = prompt.strip_prefix("/save ") {
-        agent.update_save(name)?;
-        renderer.write_check(&format!("saving to {name}"));
-    } else if let Some(model) = prompt.strip_prefix("/model ") {
-        if P::MODELS.contains(&model) {
-            agent.model = model.to_string();
-            renderer.write_check(&format!("model set to {model}"));
-        } else {
-            renderer.write_cross(&format!("invalid model id \"{model}\""));
+    let mut frame = String::new();
+
+    let mut completions: Option<(usize, Vec<String>)> = None;
+    let mut cur_cmp = 0;
+
+    print!("\x1b[?2004h");
+    io::stdout().flush().ok();
+    write_full(&mut frame, &full, &mut old, cursor, status);
+
+    loop {
+        if !frame.is_empty() {
+            print!("\x1b[?2026h{frame}\x1b[?2026l");
+            io::stdout().flush().ok();
+            frame.clear();
         }
-    } else if let Some(think) = prompt.strip_prefix("/think ") {
-        if THINKS.contains(&think) {
-            agent.thinking = think.to_string();
-            renderer.write_check(&format!("thinking set to {think}"));
-        } else {
-            renderer.write_cross(&format!("invalid thinking level \"{think}\""));
-        }
-    } else if prompt == "/incognito" {
-        agent.incognito = !agent.incognito;
-        if agent.incognito {
-            renderer.write_check("incognito enabled");
-        } else {
-            renderer.write_cross("incognito disabled");
-        }
-    } else if prompt == "/yolo" {
-        agent.yolo = !agent.yolo;
-        if agent.yolo {
-            renderer.write_check("yolo enabled");
-        } else {
-            renderer.write_cross("yolo disabled");
-        }
-    } else if prompt == "/reload" {
-        agent.reload()?;
-        renderer.write_check("reloaded tools");
-    } else {
-        agent.prompt(prompt)?;
-        if !agent.incognito {
-            agent.save()?;
-        }
-    }
 
-    Ok(())
-}
+        if unistd::read(io::stdin(), &mut byte).is_ok() {
+            let b = byte[0];
 
-#[derive(Helper, Hinter, Highlighter, Validator)]
-pub struct Complete;
-
-impl Completer for Complete {
-    type Candidate = Pair;
-
-    fn complete(&self, line: &str, pos: usize, _: &Context<'_>) -> rustyline::Result<(usize, Vec<Pair>)> {
-        let prefix = &line[0..line.find(' ').unwrap_or(0)];
-        let up_to = &line[..pos];
-        let start = up_to.rfind(' ').map_or(0, |i| i + 1);
-        let cur = &line[start..pos];
-
-        if line[start..].starts_with('@') {
-            let prefix: &str = &line[start + 1..pos];
-
-            let raw = PathBuf::from(prefix);
-            let (base, name_prefix) = if prefix.is_empty() || prefix.ends_with("/") {
-                (raw, "")
-            } else {
-                (
-                    raw.parent().unwrap_or(Path::new(".")).to_path_buf(),
-                    raw.file_name().and_then(|s| s.to_str()).unwrap_or(""),
-                )
-            };
-
-            let mut dir = utils::expand_tilde_path(&base);
-            if dir.is_relative() {
-                let cwd = env::current_dir()?;
-                dir = Path::join(cwd.as_path(), dir);
-            }
-
-            let Ok(entries) = fs::read_dir(dir) else {
-                return Ok((start + 1, Vec::new()));
-            };
-
-            let mut files: Vec<Pair> = entries
-                .filter_map(Result::ok)
-                .filter(|e| e.file_name().to_string_lossy().starts_with(name_prefix))
-                .map(|e| {
-                    let p = e.path();
-
-                    let mut s = base.join(p.file_name().unwrap()).to_string_lossy().to_string();
-                    if p.is_dir() {
-                        s += "/";
+            match b {
+                b'\x1b' => esc = Some("\x1b".to_string()),
+                b'\x04' if !paste => {
+                    goto_end(&mut frame, &full, cursor);
+                    termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
+                    println!("\x1b[?2004l\n");
+                    bail!("end");
+                }
+                b'\x0d' if !paste => {
+                    if full.trim().is_empty() {
+                        continue;
                     }
 
-                    Pair { display: s.clone(), replacement: s }
-                })
-                .collect();
-            files.sort_by_key(|p| (p.display.len(), p.display.clone()));
+                    goto_end(&mut frame, &full, cursor);
+                    termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
+                    println!("\x1b[?2004l\x1b[J");
+                    return Ok(full);
+                }
+                b'\x7f' if !paste => {
+                    if cursor == 0 {
+                        continue;
+                    }
 
-            return Ok((start + 1, files));
+                    goto_end(&mut frame, &full, cursor);
+
+                    let (idx, grp) = full.grapheme_indices(true).nth(cursor - 1).unwrap();
+                    let len = grp.len();
+                    full.replace_range(idx..idx + len, "");
+                    cursor -= 1;
+
+                    write_full(&mut frame, &full, &mut old, cursor, status);
+                }
+                b'\t' if !paste => {
+                    complete(
+                        true,
+                        &mut completions,
+                        &mut cur_cmp,
+                        &mut frame,
+                        &mut full,
+                        &mut old,
+                        &mut cursor,
+                        status,
+                    );
+                },
+                _ if b == b'\n' || b >= 0x20 => out.push(b),
+                _ => {}
+            }
+            if b != b'\t' && esc.is_none() {
+                completions = None;
+                cur_cmp = 0;
+            }
+
+            if !out.is_empty() {
+                match str::from_utf8(&out) {
+                    Ok(s) => {
+                        if let Some(ref mut e) = esc {
+                            *e += s;
+                        } else {
+                            if !paste {
+                                goto_end(&mut frame, &full, cursor);
+                            }
+
+                            let idx = cursor_idx(&full, cursor);
+                            full.insert_str(idx, s);
+                            cursor += s.graphemes(true).count();
+
+                            if !paste {
+                                write_full(&mut frame, &full, &mut old, cursor, status);
+                            }
+                        }
+                        out.clear();
+                    }
+                    Err(e) => {
+                        out.drain(..e.valid_up_to());
+                        if let Some(n) = e.error_len() {
+                            out.drain(..n);
+                        }
+                    }
+                }
+            }
+
+            if let Some(ref e) = esc && let Some(prefix) = e.get(..2) {
+                let end = e.len() > 2 && match prefix {
+                    "\x1b[" => {
+                        ('\x40'..='\x7e').contains(&e.chars().last().unwrap())
+                    }
+                    "\x1b]" | "\x1bP" | "\x1bX" | "\x1b^" | "\x1b_" => {
+                        let last = e.len() - 1;
+                        &e[last..] == "\x07" || &e[last - 1..] == "\x1b\x5c"
+                    }
+                    _ => true,
+                };
+
+                if !end {
+                    continue;
+                }
+
+                match e.as_str() {
+                    "\x1b[D" | "\x1b[C" => {
+                        completions = None;
+                        cur_cmp = 0;
+
+                        let rows_full = if cursor == 0 {
+                            1
+                        } else {
+                            cursor_pos(&full, cursor).1
+                        };
+
+                        if e == "\x1b[D" {
+                            cursor = cursor.saturating_sub(1);
+                        } else if cursor < full.graphemes(true).count() {
+                            cursor += 1;
+                        }
+
+                        move_cursor(&mut frame, &full, cursor, rows_full);
+                    }
+                    "\x1b[Z" => {
+                        complete(
+                            false,
+                            &mut completions,
+                            &mut cur_cmp,
+                            &mut frame,
+                            &mut full,
+                            &mut old,
+                            &mut cursor,
+                            status,
+                        );
+                    }
+                    "\x1b[200~" => {
+                        paste = true;
+                        goto_end(&mut frame, &full, cursor);
+                    }
+                    "\x1b[201~" => {
+                        paste = false;
+                        write_full(&mut frame, &full, &mut old, cursor, status);
+                    }
+                    _ => {}
+                }
+                esc = None;
+            }
         }
-
-        let cmds: Vec<&str> = CMDS.get().unwrap().iter().map(|(c, _)| *c).collect();
-
-        let poss = if let Some((_, Some(arg))) = CMDS.get().unwrap().iter().find(|(c, _)| c == &prefix) {
-            arg
-        } else if !up_to.contains(' ') && up_to.starts_with('/') {
-            cmds.as_slice()
-        } else {
-            &[]
-        };
-
-        let matches: Vec<Pair> = poss
-            .iter()
-            .filter(|c| c.starts_with(cur))
-            .map(|c| Pair { display: c.to_string(), replacement: c.to_string() })
-            .collect();
-
-        Ok((start, matches))
     }
 }
 
-struct EofHandler;
+fn cursor_idx(full: &str, cursor: usize) -> usize {
+    full.grapheme_indices(true).nth(cursor).map(|(i, _)| i).unwrap_or(full.len())
+}
 
-impl ConditionalEventHandler for EofHandler {
-    fn handle(
-        &self,
-        _evt: &rustyline::Event,
-        _n: rustyline::RepeatCount,
-        _positive: bool,
-        ctx: &rustyline::EventContext,
-    ) -> Option<Cmd> {
-        Some(if ctx.line().is_empty() { Cmd::EndOfFile } else { Cmd::Noop })
+fn cursor_pos(full: &str, cursor: usize) -> (usize, usize) {
+    let cols = render::size().0;
+
+    let idx = cursor_idx(full, cursor);
+    let indent = render::indent(&full[..idx]);
+
+    let rows = render::rows(&indent);
+    let pos = ansi_width::ansi_width(indent.split("\n").last().unwrap()) % cols;
+
+    (pos, rows)
+}
+
+fn move_cursor(frame: &mut String, full: &str, cursor: usize, rows_full: usize) {
+    let (pos, rows) = if cursor == 0 {
+        (2, 1)
+    } else {
+        cursor_pos(full, cursor)
+    };
+
+    let v = rows_full as isize - rows as isize;
+    if v > 0 {
+        *frame += &format!("\x1b[{}A", v);
+    } else if v < 0 {
+        *frame += &format!("\x1b[{}B", -v);
     }
+
+    *frame += "\r";
+    if pos > 0 {
+        *frame += &format!("\x1b[{pos}C");
+    }
+}
+
+fn write_full(frame: &mut String, full: &str, old: &mut String, cursor: usize, status: &str) {
+    let hl = handler::highlight(full);
+    let indent = render::indent(&hl);
+    let rows_full = render::rows(&indent);
+
+    let new = if hl.is_empty() {
+        "\x1b[35m┃\x1b[0m ".to_string()
+    } else {
+        indent.replace("\n", "\n\r")
+    };
+
+    let start = old.chars()
+        .zip(new.chars())
+        .take_while(|(o, n)| o == n)
+        .map(|(c, _)| c.len_utf8())
+        .sum();
+
+    let line_start = new[..start].rfind("\n").map_or(0, |n| n + 1);
+    let tail = &new[line_start..];
+
+    let up = render::rows(&old[line_start..]) - 1;
+
+    *frame += &format!(
+        "{}\r\x1b[J{tail}\n\r{status}\x1b[1A",
+        if up > 0 { format!("\x1b[{up}A") } else { "".to_string() },
+    );
+    *old = new;
+
+    move_cursor(frame, full, cursor, rows_full);
+}
+
+fn goto_end(frame: &mut String, full: &str, cursor: usize) {
+    let old = render::rows(&render::indent(full));
+    let now = cursor_pos(full, cursor).1;
+    let down = old - now;
+
+    if down > 0 {
+        *frame += &format!("\x1b[{down}B\r");
+    }
+}
+
+fn complete(
+    forward: bool,
+    completions: &mut Option<(usize, Vec<String>)>,
+    cur_cmp: &mut usize,
+    frame: &mut String,
+    full: &mut String,
+    old: &mut String,
+    cursor: &mut usize,
+    status: &str,
+) {
+    goto_end(frame, full, *cursor);
+
+    let mut extra = String::new();
+
+    if let Some((idx, ref cmps)) = *completions {
+        let fwd = (*cur_cmp + 1) % cmps.len();
+        let bck = (*cur_cmp + cmps.len() - 1) % cmps.len();
+
+        let last = &cmps[*cur_cmp];
+
+        *cur_cmp = if forward { fwd } else { bck };
+        let cmp = &cmps[*cur_cmp];
+
+        full.replace_range(idx..idx + last.len(), cmp);
+        *cursor = idx + cmp.len();
+
+        extra = format!(" · ({}/{})", *cur_cmp + 1, cmps.len());
+    } else {
+        let cidx = cursor_idx(full, *cursor);
+        *completions = handler::complete(full, cidx);
+
+        if let Some((idx, ref cmps)) = *completions {
+            if !cmps.is_empty() {
+                let cmp = &cmps[*cur_cmp];
+                full.replace_range(idx..cidx, cmp);
+
+                *cur_cmp = 0;
+                *cursor = idx + cmp.len();
+
+                extra = format!(" · ({}/{})", *cur_cmp + 1, cmps.len());
+            }
+            if cmps.is_empty() || cmps.len() == 1 {
+                *completions = None;
+            }
+        }
+    }
+
+    write_full(frame, full, old, *cursor, &format!("{status}{extra}"));
 }

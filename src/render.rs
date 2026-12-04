@@ -74,35 +74,36 @@ pub fn tokens(n: u32) -> String {
 }
 
 pub fn indent(s: &str) -> String {
-    let mut iter = s.chars().peekable();
+    let chars: Vec<char> = s.chars().collect();
+    let mut iter = chars.iter().peekable();
     let mut out = Vec::new();
 
-    let cols = size().0;
+    let cols = size().0 - 1;
     let mut cur = String::new();
 
     while let Some(c) = iter.peek() {
         let new = format!("{cur}{}", c);
         let fits = cols - ansi_width::ansi_width(&new) >= 2;
 
-        if c != &'\n' && fits {
+        if c != &&'\n' && fits {
             cur = new;
         } else {
             out.push(format!("\x1b[35m┃\x1b[0m {cur}"));
             cur = String::new();
         }
 
-        if c == &'\n' || fits {
+        if c == &&'\n' || fits {
             iter.next().unwrap();
         }
     }
-    if !cur.is_empty() {
+    if !cur.is_empty() || chars.last().is_some_and(|c| c == &'\n') {
         out.push(format!("\x1b[35m┃\x1b[0m {cur}"));
     }
 
     out.join("\n")
 }
 
-fn size() -> (usize, usize) {
+pub fn size() -> (usize, usize) {
     terminal_size::terminal_size()
         .map(|(w, h)| (w.0 as usize, h.0 as usize))
         .unwrap_or((80, 24))
@@ -219,12 +220,11 @@ impl Renderer {
     pub fn write_full(&self, full: &str) {
         let state = &mut *self.state();
 
-        let start: usize =
-            state.last.chars()
-                .zip(full.chars())
-                .take_while(|(o, n)| o == n)
-                .map(|(c, _)| c.len_utf8())
-                .sum();
+        let start = state.last.chars()
+            .zip(full.chars())
+            .take_while(|(o, n)| o == n)
+            .map(|(c, _)| c.len_utf8())
+            .sum();
 
         let line_start = full[..start].rfind("\n").map_or(0, |n| n + 1);
         let tail = &full[line_start..];

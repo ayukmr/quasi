@@ -1,16 +1,14 @@
-use quasi::{Agent, Renderer, agent, prompt, render, utils};
-use quasi::prompt::{CMDS, THINKS};
+use quasi::{Agent, Renderer, agent, handler, prompt, render, utils};
+use quasi::handler::{CMDS, THINKS};
 use quasi::provider::Provider;
 use quasi::provider::vercel::Vercel;
 use quasi::provider::anthropic::Anthropic;
 
-use std::io::Write;
-use std::{env, io, thread};
+use std::{env, thread};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use anyhow::Result;
-use rustyline::error::ReadlineError;
 
 const TICK: Duration = Duration::from_millis(30);
 
@@ -44,12 +42,11 @@ fn main() -> Result<()> {
 }
 
 fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
-    let mut agent: Agent<P> =
-        if let Some(name) = env::args().nth(1) {
-            Agent::load(renderer.clone(), &name)
-        } else {
-            Agent::new(renderer.clone())
-        }?;
+    let mut agent: Agent<P> = if let Some(name) = env::args().nth(1) {
+        Agent::load(renderer.clone(), &name)
+    } else {
+        Agent::new(renderer.clone())
+    }?;
 
     let _ = CMDS.set(&[
         ("/save", None),
@@ -60,7 +57,6 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
         ("/reload", None),
     ]);
 
-    let mut rl = prompt::editor()?;
     let _ = utils::set_echo(false);
 
     loop {
@@ -80,8 +76,8 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
         }
         let status = icons.join(" ");
 
-        let line = &format!(
-            "{}{}{} \x1b[1m{}\x1b[0m \x1b[2m({})\x1b[0m · \x1b[2m↑\x1b[0m{}/\x1b[2m↟\x1b[0m{}/\x1b[2m⟳\x1b[0m{} \x1b[2m↓\x1b[0m{}\n\x1b[35m⟩\x1b[0m ",
+        let line = format!(
+            "{}{}{} \x1b[1m{}\x1b[0m \x1b[2m({})\x1b[0m · \x1b[2m↑\x1b[0m{}/\x1b[2m↟\x1b[0m{}/\x1b[2m⟳\x1b[0m{} \x1b[2m↓\x1b[0m{}",
             if status.is_empty() { String::new() } else { format!("{status} · ") },
             agent.save.as_ref().map_or(String::new(), |n| format!("{n} · ")),
             P::SYMBOL,
@@ -92,7 +88,7 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
             render::tokens(agent.usage.cache_read_input_tokens),
             render::tokens(agent.usage.output_tokens),
         );
-        let readline = rl.readline(line);
+        let readline = prompt::prompt(&line);
 
         match readline {
             Ok(prompt) => {
@@ -100,20 +96,14 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
                     continue;
                 }
 
-                let up = render::rows(&format!("{line}{prompt} "));
-                print!("\x1b[{up}A\r\x1b[J");
-                print!("{}\n", render::indent(&prompt));
-                io::stdout().flush().ok();
-
-                let res = prompt::prompt(&prompt, &mut agent, renderer.clone());
+                let res = handler::handle(&prompt, &mut agent, renderer.clone());
 
                 if let Err(e) = res {
                     renderer.set_status(None);
                     renderer.write_cross(&format!("{e:#}"));
                 }
             }
-            Err(ReadlineError::Eof) => break,
-            _ => continue,
+            _ => break,
         }
     }
 

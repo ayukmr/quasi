@@ -1,4 +1,4 @@
-use crate::{render, utils};
+use crate::{handler, render, utils};
 use crate::provider::Provider;
 use crate::render::{Decision, Renderer};
 use crate::sse::{self, Body, Content, Message, StrContent, OutputConfig, Role, StopReason, Thinking, Usage};
@@ -89,7 +89,8 @@ impl<P: Provider> Agent<P> {
                     Content::Text { text, .. } => {
                         match msg.role {
                             Role::User => {
-                                out.insert_str(0, &format!("\n{}\n", render::indent(text)));
+                                let hl = handler::highlight(text);
+                                out.insert_str(0, &format!("\n{}\n", render::indent(&hl)));
                             }
                             Role::Assistant => {
                                 out.insert_str(0, &format!("{}\n", render::glow(text)));
@@ -186,16 +187,15 @@ impl<P: Provider> Agent<P> {
     }
 
     fn get_slug(&mut self) -> Result<String> {
-        let msg =
-            self.messages
-                .first()
-                .and_then(|m| {
-                    match m.content.first() {
-                        Some(Content::Text { text, .. }) => Some(text),
-                        _ => None,
-                    }
-                })
-                .context("no message for naming")?;
+        let msg = self.messages
+            .first()
+            .and_then(|m| {
+                match m.content.first() {
+                    Some(Content::Text { text, .. }) => Some(text),
+                    _ => None,
+                }
+            })
+            .context("no message for naming")?;
 
         let raw = sse::complete(
             P::MINI,
@@ -299,32 +299,31 @@ impl<P: Provider> Agent<P> {
                 if let Content::ToolUse { id, name, input } = c {
                     let tool = self.tools.iter().find(|t| &t.name == name);
 
-                    let (content, is_error) =
-                        if let Some(t) = tool {
-                            let decision =
-                                if confirm_all || !t.dangerous || self.yolo {
-                                    Decision::Confirm
-                                } else {
-                                    self.renderer.decision(name)
-                                };
-
-                            if matches!(decision, Decision::ConfirmAll) {
-                                confirm_all = true;
-                            }
-
-                            if let Decision::Deny(reason) = decision {
-                                (utils::text(format!("error: tool denied by user for reason \"{reason}\"")), true)
+                    let (content, is_error) = if let Some(t) = tool {
+                        let decision =
+                            if confirm_all || !t.dangerous || self.yolo {
+                                Decision::Confirm
                             } else {
-                                self.renderer.set_status(Some(&format!("calling {}", t.name)));
+                                self.renderer.decision(name)
+                            };
 
-                                let resp = (t.call)(input.clone());
-                                let is_err = resp.is_err();
+                        if matches!(decision, Decision::ConfirmAll) {
+                            confirm_all = true;
+                        }
 
-                                (resp.unwrap_or_else(|e| utils::text(format!("error: {}", e))), is_err)
-                            }
+                        if let Decision::Deny(reason) = decision {
+                            (utils::text(format!("error: tool denied by user for reason \"{reason}\"")), true)
                         } else {
-                            (utils::text(format!("error: invalid tool \"{name}\"")), true)
-                        };
+                            self.renderer.set_status(Some(&format!("calling {}", t.name)));
+
+                            let resp = (t.call)(input.clone());
+                            let is_err = resp.is_err();
+
+                            (resp.unwrap_or_else(|e| utils::text(format!("error: {}", e))), is_err)
+                        }
+                    } else {
+                        (utils::text(format!("error: invalid tool \"{name}\"")), true)
+                    };
 
                     tool_res.push(
                         Content::ToolResult {
