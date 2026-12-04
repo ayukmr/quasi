@@ -11,10 +11,15 @@ use regex::Regex;
 
 pub const THINKS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
-pub static CMDS: OnceLock<&[(&str, Option<&[&str]>)]> = OnceLock::new();
+pub static CMDS: OnceLock<Vec<(&str, Option<Vec<&str>>)>> = OnceLock::new();
 
 pub fn handle<P: Provider>(prompt: &str, agent: &mut Agent<P>, renderer: Renderer) -> Result<()> {
-    if let Some(name) = prompt.strip_prefix("/save ") {
+    if prompt == "/save" {
+        agent.save()?;
+        if let Some(ref save) = agent.save {
+            renderer.write_check(&format!("saved to {save}"));
+        }
+    } else if let Some(name) = prompt.strip_prefix("/save ") {
         agent.update_save(name)?;
         renderer.write_check(&format!("saved to {name}"));
     } else if let Some(model) = prompt.strip_prefix("/model ") {
@@ -103,7 +108,7 @@ pub fn complete(line: &str, pos: usize) -> Option<(usize, Vec<String>)> {
         return Some((start + 1, files));
     }
 
-    let all = CMDS.get().unwrap_or(&(&[] as &[_]));
+    let all = CMDS.get().map(|c| c.as_slice()).unwrap_or(&[]);
     let cmds: Vec<&str> = all.iter().map(|(c, _)| *c).collect();
     let prefix = &line[..line.find(' ').unwrap_or(0)];
 
@@ -127,7 +132,8 @@ pub fn complete(line: &str, pos: usize) -> Option<(usize, Vec<String>)> {
 pub fn highlight(full: &str) -> String {
     let cmds_or = CMDS
         .get()
-        .unwrap_or(&(&[] as &[_]))
+        .map(|c| c.as_slice())
+        .unwrap_or(&[])
         .iter()
         .map(|(c, _)| regex::escape(c))
         .collect::<Vec<_>>()

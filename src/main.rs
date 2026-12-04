@@ -32,12 +32,15 @@ fn main() -> Result<()> {
         }
     });
 
-    let provider = env::var("QUASI_PROVIDER").unwrap_or_default();
-
-    match provider.as_str() {
-        "anthropic" => repl::<Anthropic>(renderer),
-        "vercel" => repl::<Vercel>(renderer),
-        _ => repl::<Anthropic>(renderer),
+    match env::var("QUASI_PROVIDER").as_deref() {
+        Ok("anthropic") => repl::<Anthropic>(renderer),
+        Ok("vercel") => repl::<Vercel>(renderer),
+        Err(_) => repl::<Anthropic>(renderer),
+        Ok(s) => {
+            renderer.write_cross(&format!("invalid provider \"{s}\""));
+            renderer.flush();
+            Ok(())
+        },
     }
 }
 
@@ -48,10 +51,10 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
         Agent::new(renderer.clone())
     }?;
 
-    let _ = CMDS.set(&[
+    let _ = CMDS.set(vec![
         ("/save", None),
-        ("/model", Some(P::MODELS_SHORT)),
-        ("/think", Some(THINKS)),
+        ("/model", Some(P::MODELS.iter().map(|(n, _)| *n).collect::<Vec<_>>())),
+        ("/think", Some(THINKS.to_vec())),
         ("/incognito", None),
         ("/yolo", None),
         ("/reload", None),

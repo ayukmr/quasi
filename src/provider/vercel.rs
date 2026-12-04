@@ -15,19 +15,13 @@ impl Provider for Vercel {
     const API: &str = "https://ai-gateway.vercel.sh/v1/messages";
     const SYMBOL: &str = "\x1b[38;5;252m\x1b[0m";
     const SYSTEM: &str = "";
-    const DEFAULT: &str = "deepseek/deepseek-v4.1-flash-1017";
+    const DEFAULT: &str = "moonshotai/kimi-k3.1-pro";
     const MINI: &str = "deepseek/deepseek-v4-flash-0731";
     const MODELS: &[(&str, &str)] = &[
         ("deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017"),
         ("glm-5.3-flash", "zai/glm-5.3-flash"),
         ("kimi-k3.1-pro", "moonshotai/kimi-k3.1-pro"),
         ("ergo-1.0", "amazon/ergo-1.0"),
-    ];
-    const MODELS_SHORT: &[&str] = &[
-        "deepseek-v4.1-flash-1017",
-        "glm-5.3-flash",
-        "kimi-k3.1-pro",
-        "ergo-1.0",
     ];
 
     fn get(renderer: Renderer) -> Result<Self> {

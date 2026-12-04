@@ -68,12 +68,6 @@ impl Provider for Anthropic {
         ("opus-5-5", "claude-opus-5-5"),
         ("fable-5-2", "claude-fable-5-2"),
     ];
-    const MODELS_SHORT: &[&str] = &[
-        "haiku-5-5",
-        "sonnet-5-5",
-        "opus-5-5",
-        "fable-5-2",
-    ];
 
     fn get(renderer: Renderer) -> Result<Self> {
         Self::load().or_else(|_| Self::from_login(renderer.clone()))
