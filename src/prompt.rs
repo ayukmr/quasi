@@ -7,7 +7,7 @@ use nix::unistd;
 use nix::sys::termios;
 use unicode_segmentation::UnicodeSegmentation;
 
-pub fn prompt(status: &str, starts: (&str, &str)) -> Result<String> {
+pub fn prompt(status: Option<&str>, starts: (&str, &str)) -> Result<String> {
     let orig = termios::tcgetattr(io::stdin())?;
 
     let mut cfg = orig.clone();
@@ -49,7 +49,7 @@ pub fn prompt(status: &str, starts: (&str, &str)) -> Result<String> {
                 b'\x04' if !paste => {
                     goto_end(&mut frame, &full, cursor, starts);
                     termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
-                    println!("\x1b[0 q\x1b[?2004l\n");
+                    println!("\x1b[0 q\x1b[?2004l");
                     bail!("end");
                 }
                 b'\x0d' if !paste => {
@@ -226,7 +226,14 @@ fn move_cursor(frame: &mut String, full: &str, cursor: usize, rows_full: usize, 
     }
 }
 
-fn write_full(frame: &mut String, full: &str, old: &mut String, cursor: usize, status: &str, starts: (&str, &str)) {
+fn write_full(
+    frame: &mut String,
+    full: &str,
+    old: &mut String,
+    cursor: usize,
+    status: Option<&str>,
+    starts: (&str, &str),
+) {
     let hl = handler::highlight(full);
     let indent = if hl.is_empty() {
         starts.0.to_string()
@@ -249,8 +256,9 @@ fn write_full(frame: &mut String, full: &str, old: &mut String, cursor: usize, s
     let up = render::rows(&old[line_start..]) - 1;
 
     *frame += &format!(
-        "{}\r\x1b[J{tail}\n\r{status}\x1b[1A",
+        "{}\r\x1b[J{tail}{}",
         if up > 0 { format!("\x1b[{up}A") } else { "".to_string() },
+        if let Some(s) = status { format!("\n\r{s}\x1b[1A") } else { "".to_string() },
     );
     *old = new;
 
@@ -275,7 +283,7 @@ fn complete(
     full: &mut String,
     old: &mut String,
     cursor: &mut usize,
-    status: &str,
+    status: Option<&str>,
     starts: (&str, &str),
 ) {
     goto_end(frame, full, *cursor, starts);
@@ -315,5 +323,12 @@ fn complete(
         }
     }
 
-    write_full(frame, full, old, *cursor, &format!("{status}{extra}"), starts);
+    write_full(
+        frame,
+        full,
+        old,
+        *cursor,
+        status.map(|s| format!("{s}{extra}")).as_deref(),
+        starts,
+    );
 }

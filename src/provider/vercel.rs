@@ -58,7 +58,7 @@ impl Vercel {
 
         loop {
             renderer.flush();
-            if let Ok(s) = prompt::prompt("", starts) {
+            if let Ok(s) = prompt::prompt(None, starts) {
                 let key = s.trim();
 
                 let resp = minreq::get("https://ai-gateway.vercel.sh/v1/credits")

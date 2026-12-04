@@ -103,10 +103,11 @@ pub fn complete(line: &str, pos: usize) -> Option<(usize, Vec<String>)> {
         return Some((start + 1, files));
     }
 
-    let cmds: Vec<&str> = CMDS.get().unwrap().iter().map(|(c, _)| *c).collect();
+    let all = CMDS.get().unwrap_or(&(&[] as &[_]));
+    let cmds: Vec<&str> = all.iter().map(|(c, _)| *c).collect();
     let prefix = &line[..line.find(' ').unwrap_or(0)];
 
-    let poss = if let Some((_, Some(arg))) = CMDS.get().unwrap().iter().find(|(c, _)| c == &prefix) {
+    let poss = if let Some((_, Some(arg))) = all.iter().find(|(c, _)| c == &prefix) {
         arg
     } else if !up_to.contains(' ') && up_to.starts_with('/') {
         cmds.as_slice()
@@ -124,8 +125,16 @@ pub fn complete(line: &str, pos: usize) -> Option<(usize, Vec<String>)> {
 }
 
 pub fn highlight(full: &str) -> String {
+    let cmds_or = CMDS
+        .get()
+        .unwrap_or(&(&[] as &[_]))
+        .iter()
+        .map(|(c, _)| regex::escape(c))
+        .collect::<Vec<_>>()
+        .join("|");
+
     let mut hl = full.to_string();
     hl = Regex::new(r"(?m)(^|\s)(@[^\s]+)").unwrap().replace_all(&hl, "$1\x1b[36m$2\x1b[0m").to_string();
-    hl = Regex::new(r"^/[^\s]+").unwrap().replace_all(&hl, "$1\x1b[33m$0\x1b[0m").to_string();
+    hl = Regex::new(&format!(r"^({})", cmds_or)).unwrap().replace_all(&hl, "\x1b[33m$0\x1b[0m").to_string();
     hl
 }
