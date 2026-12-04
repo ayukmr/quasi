@@ -14,7 +14,8 @@ pub trait Provider {
     const SYSTEM: &str;
     const DEFAULT: &str;
     const MINI: &str;
-    const MODELS: &[&str];
+    const MODELS: &[(&str, &str)];
+    const MODELS_SHORT: &[&str];
 
     fn get(renderer: Renderer) -> Result<Self> where Self: Sized;
     fn ensure(&mut self, renderer: Renderer) -> Result<()>;

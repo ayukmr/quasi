@@ -50,7 +50,7 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
 
     let _ = CMDS.set(&[
         ("/save", None),
-        ("/model", Some(P::MODELS)),
+        ("/model", Some(P::MODELS_SHORT)),
         ("/think", Some(THINKS)),
         ("/incognito", None),
         ("/yolo", None),
@@ -81,7 +81,7 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
             if status.is_empty() { String::new() } else { format!("{status} · ") },
             agent.save.as_ref().map_or(String::new(), |n| format!("{n} · ")),
             P::SYMBOL,
-            agent.model.rsplit_once('/').map_or(agent.model.as_str(), |(_, m)| m),
+            P::MODELS.iter().find(|(_, f)| f == &agent.model).unwrap().0,
             agent.thinking,
             render::tokens(agent.usage.input_tokens + agent.usage.cache_creation_input_tokens + agent.usage.cache_read_input_tokens),
             render::tokens(agent.usage.cache_creation_input_tokens),

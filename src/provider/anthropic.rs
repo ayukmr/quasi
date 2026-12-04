@@ -62,7 +62,18 @@ impl Provider for Anthropic {
     const SYSTEM: &str = "You are Claude Code, Anthropic's official CLI for Claude.";
     const DEFAULT: &str = "claude-sonnet-5-5";
     const MINI: &str = "claude-haiku-5-5";
-    const MODELS: &[&str] = &["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1"];
+    const MODELS: &[(&str, &str)] = &[
+        ("haiku-5-5", "claude-haiku-5-5"),
+        ("sonnet-5-5", "claude-sonnet-5-5"),
+        ("opus-5-5", "claude-opus-5-5"),
+        ("fable-5-2", "claude-fable-5-2"),
+    ];
+    const MODELS_SHORT: &[&str] = &[
+        "haiku-5-5",
+        "sonnet-5-5",
+        "opus-5-5",
+        "fable-5-2",
+    ];
 
     fn get(renderer: Renderer) -> Result<Self> {
         Self::load().or_else(|_| Self::from_login(renderer.clone()))
@@ -87,7 +98,7 @@ impl Provider for Anthropic {
             .with_header("Anthropic-Version", "2023-06-01")
             .with_header("Anthropic-Beta", "claude-code-20250219,oauth-2025-04-20")
             .with_header("Content-Type", "application/json")
-            .with_header("User-Agent", "claude-cli/2.1.280")
+            .with_header("User-Agent", "claude-cli/2.1.290")
             .with_header("X-App", "cli")
     }
 

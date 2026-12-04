@@ -117,7 +117,7 @@ impl<P: Provider> Agent<P> {
 
         print!("{out}");
 
-        let model = if P::MODELS.contains(&save.model.as_str()) {
+        let model = if P::MODELS.iter().any(|(_, f)| f == &save.model) {
             save.model
         } else {
             P::DEFAULT.to_string()

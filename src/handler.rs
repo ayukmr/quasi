@@ -18,8 +18,8 @@ pub fn handle<P: Provider>(prompt: &str, agent: &mut Agent<P>, renderer: Rendere
         agent.update_save(name)?;
         renderer.write_check(&format!("saved to {name}"));
     } else if let Some(model) = prompt.strip_prefix("/model ") {
-        if P::MODELS.contains(&model) {
-            agent.model = model.to_string();
+        if let Some((_, full)) = P::MODELS.iter().find(|(s, _)| s == &model) {
+            agent.model = full.to_string();
             renderer.write_check(&format!("model set to {model}"));
         } else {
             renderer.write_cross(&format!("invalid model id \"{model}\""));
