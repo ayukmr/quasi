@@ -1,8 +1,7 @@
-use crate::provider::Provider;
+use crate::{prompt, provider::Provider};
 use crate::render::Renderer;
 
 use anyhow::{Result, ensure};
-use rustyline::DefaultEditor;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -52,10 +51,14 @@ impl Provider for Vercel {
 
 impl Vercel {
     fn prompt(renderer: Renderer) -> Self {
-        let mut rl = DefaultEditor::new().unwrap();
+        let starts = (
+            "vercel token⟩ ",
+            "            ┃ ",
+        );
 
         loop {
-            if let Ok(s) = rl.readline("vercel token⟩ ") {
+            renderer.flush();
+            if let Ok(s) = prompt::prompt("", starts) {
                 let key = s.trim();
 
                 let resp = minreq::get("https://ai-gateway.vercel.sh/v1/credits")

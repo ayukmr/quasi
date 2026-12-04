@@ -1,4 +1,4 @@
-use crate::utils;
+use crate::{prompt, utils};
 use crate::tools::Tool;
 
 use std::collections::HashMap;
@@ -8,8 +8,6 @@ use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rustyline::DefaultEditor;
-use rustyline::error::ReadlineError;
 use serde_json::Value;
 
 pub static HAS_GLOW: AtomicBool = AtomicBool::new(false);
@@ -73,22 +71,31 @@ pub fn tokens(n: u32) -> String {
     }
 }
 
-pub fn indent(s: &str) -> String {
+pub fn prompt(s: &str) -> String {
+    indent(s, ("\x1b[35m┃\x1b[0m ", "\x1b[35m┃\x1b[0m "))
+}
+
+pub fn indent(s: &str, starts: (&str, &str)) -> String {
+    let (first, cont) = starts;
+
     let chars: Vec<char> = s.chars().collect();
     let mut iter = chars.iter().peekable();
     let mut out = Vec::new();
 
     let cols = size().0 - 1;
     let mut cur = String::new();
+    let mut fst = true;
 
     while let Some(c) = iter.peek() {
         let new = format!("{cur}{}", c);
-        let fits = cols - ansi_width::ansi_width(&new) >= 2;
+        let start = if fst { first } else { cont };
+        let fits = cols - ansi_width::ansi_width(&new) >= ansi_width::ansi_width(start);
 
         if c != &&'\n' && fits {
             cur = new;
         } else {
-            out.push(format!("\x1b[35m┃\x1b[0m {cur}"));
+            out.push(format!("{}{cur}", start));
+            fst = false;
             cur = String::new();
         }
 
@@ -97,7 +104,7 @@ pub fn indent(s: &str) -> String {
         }
     }
     if !cur.is_empty() || chars.last().is_some_and(|c| c == &'\n') {
-        out.push(format!("\x1b[35m┃\x1b[0m {cur}"));
+        out.push(format!("{}{cur}", if fst { first } else { cont }));
     }
 
     out.join("\n")
@@ -293,29 +300,27 @@ impl Renderer {
         let _guard = self.state();
 
         let _ = utils::flush_input();
-        let mut rl = DefaultEditor::new().unwrap();
+
+        let first = format!("\x1b[31mallow {name}?⟩\x1b[0m ");
+        let cont = format!("\x1b[31m{}┃\x1b[0m ", " ".repeat(ansi_width::ansi_width(name) + 7));
 
         loop {
-            match rl.readline(&format!("\x1b[31mallow {name}?⟩\x1b[0m ")) {
-                Ok(s) => {
-                    let ans = s.trim();
-                    if ans.is_empty() {
-                        continue;
-                    }
-                    let lower = ans.to_lowercase();
-
-                    return if lower == "y" || lower == "yes" {
-                        Decision::Confirm
-                    } else if ans == "A" || ans == "ALL" {
-                        Decision::ConfirmAll
-                    } else if lower == "n" || lower == "no" {
-                        Decision::Deny("no reason given".to_string())
-                    } else {
-                        Decision::Deny(ans.to_string())
-                    };
+            if let Ok(s) = prompt::prompt("", (first.as_str(), cont.as_str())) {
+                let ans = s.trim();
+                if ans.is_empty() {
+                    continue;
                 }
-                Err(ReadlineError::Interrupted) => return Decision::Deny("no reason given".to_string()),
-                _ => {}
+                let lower = ans.to_lowercase();
+
+                return if lower == "y" || lower == "yes" {
+                    Decision::Confirm
+                } else if ans == "A" || ans == "ALL" {
+                    Decision::ConfirmAll
+                } else if lower == "n" || lower == "no" {
+                    Decision::Deny("no reason given".to_string())
+                } else {
+                    Decision::Deny(ans.to_string())
+                };
             }
         }
     }

@@ -88,7 +88,7 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
             render::tokens(agent.usage.cache_read_input_tokens),
             render::tokens(agent.usage.output_tokens),
         );
-        let readline = prompt::prompt(&line);
+        let readline = prompt::prompt(&line, ("\x1b[35m┃\x1b[0m ", "\x1b[35m┃\x1b[0m "));
 
         match readline {
             Ok(prompt) => {

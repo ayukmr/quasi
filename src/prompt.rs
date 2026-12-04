@@ -7,7 +7,7 @@ use nix::unistd;
 use nix::sys::termios;
 use unicode_segmentation::UnicodeSegmentation;
 
-pub fn prompt(status: &str) -> Result<String> {
+pub fn prompt(status: &str, starts: (&str, &str)) -> Result<String> {
     let orig = termios::tcgetattr(io::stdin())?;
 
     let mut cfg = orig.clone();
@@ -30,9 +30,9 @@ pub fn prompt(status: &str) -> Result<String> {
     let mut completions: Option<(usize, Vec<String>)> = None;
     let mut cur_cmp = 0;
 
-    print!("\x1b[?2004h");
+    print!("\x1b[6 q\x1b[?2004h");
     io::stdout().flush().ok();
-    write_full(&mut frame, &full, &mut old, cursor, status);
+    write_full(&mut frame, &full, &mut old, cursor, status, starts);
 
     loop {
         if !frame.is_empty() {
@@ -47,9 +47,9 @@ pub fn prompt(status: &str) -> Result<String> {
             match b {
                 b'\x1b' => esc = Some("\x1b".to_string()),
                 b'\x04' if !paste => {
-                    goto_end(&mut frame, &full, cursor);
+                    goto_end(&mut frame, &full, cursor, starts);
                     termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
-                    println!("\x1b[?2004l\n");
+                    println!("\x1b[0 q\x1b[?2004l\n");
                     bail!("end");
                 }
                 b'\x0d' if !paste => {
@@ -57,9 +57,9 @@ pub fn prompt(status: &str) -> Result<String> {
                         continue;
                     }
 
-                    goto_end(&mut frame, &full, cursor);
+                    goto_end(&mut frame, &full, cursor, starts);
                     termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
-                    println!("\x1b[?2004l\x1b[J");
+                    println!("\x1b[0 q\x1b[?2004l\x1b[J");
                     return Ok(full);
                 }
                 b'\x7f' if !paste => {
@@ -67,14 +67,14 @@ pub fn prompt(status: &str) -> Result<String> {
                         continue;
                     }
 
-                    goto_end(&mut frame, &full, cursor);
+                    goto_end(&mut frame, &full, cursor, starts);
 
                     let (idx, grp) = full.grapheme_indices(true).nth(cursor - 1).unwrap();
                     let len = grp.len();
                     full.replace_range(idx..idx + len, "");
                     cursor -= 1;
 
-                    write_full(&mut frame, &full, &mut old, cursor, status);
+                    write_full(&mut frame, &full, &mut old, cursor, status, starts);
                 }
                 b'\t' if !paste => {
                     complete(
@@ -86,6 +86,7 @@ pub fn prompt(status: &str) -> Result<String> {
                         &mut old,
                         &mut cursor,
                         status,
+                        starts,
                     );
                 },
                 _ if b == b'\n' || b >= 0x20 => out.push(b),
@@ -103,7 +104,7 @@ pub fn prompt(status: &str) -> Result<String> {
                             *e += s;
                         } else {
                             if !paste {
-                                goto_end(&mut frame, &full, cursor);
+                                goto_end(&mut frame, &full, cursor, starts);
                             }
 
                             let idx = cursor_idx(&full, cursor);
@@ -111,7 +112,7 @@ pub fn prompt(status: &str) -> Result<String> {
                             cursor += s.graphemes(true).count();
 
                             if !paste {
-                                write_full(&mut frame, &full, &mut old, cursor, status);
+                                write_full(&mut frame, &full, &mut old, cursor, status, starts);
                             }
                         }
                         out.clear();
@@ -149,7 +150,7 @@ pub fn prompt(status: &str) -> Result<String> {
                         let rows_full = if cursor == 0 {
                             1
                         } else {
-                            cursor_pos(&full, cursor).1
+                            cursor_pos(&full, cursor, starts).1
                         };
 
                         if e == "\x1b[D" {
@@ -158,7 +159,7 @@ pub fn prompt(status: &str) -> Result<String> {
                             cursor += 1;
                         }
 
-                        move_cursor(&mut frame, &full, cursor, rows_full);
+                        move_cursor(&mut frame, &full, cursor, rows_full, starts);
                     }
                     "\x1b[Z" => {
                         complete(
@@ -170,15 +171,16 @@ pub fn prompt(status: &str) -> Result<String> {
                             &mut old,
                             &mut cursor,
                             status,
+                            starts,
                         );
                     }
                     "\x1b[200~" => {
                         paste = true;
-                        goto_end(&mut frame, &full, cursor);
+                        goto_end(&mut frame, &full, cursor, starts);
                     }
                     "\x1b[201~" => {
                         paste = false;
-                        write_full(&mut frame, &full, &mut old, cursor, status);
+                        write_full(&mut frame, &full, &mut old, cursor, status, starts);
                     }
                     _ => {}
                 }
@@ -192,11 +194,11 @@ fn cursor_idx(full: &str, cursor: usize) -> usize {
     full.grapheme_indices(true).nth(cursor).map(|(i, _)| i).unwrap_or(full.len())
 }
 
-fn cursor_pos(full: &str, cursor: usize) -> (usize, usize) {
+fn cursor_pos(full: &str, cursor: usize, starts: (&str, &str)) -> (usize, usize) {
     let cols = render::size().0;
 
     let idx = cursor_idx(full, cursor);
-    let indent = render::indent(&full[..idx]);
+    let indent = render::indent(&full[..idx], starts);
 
     let rows = render::rows(&indent);
     let pos = ansi_width::ansi_width(indent.split("\n").last().unwrap()) % cols;
@@ -204,11 +206,11 @@ fn cursor_pos(full: &str, cursor: usize) -> (usize, usize) {
     (pos, rows)
 }
 
-fn move_cursor(frame: &mut String, full: &str, cursor: usize, rows_full: usize) {
+fn move_cursor(frame: &mut String, full: &str, cursor: usize, rows_full: usize, starts: (&str, &str)) {
     let (pos, rows) = if cursor == 0 {
-        (2, 1)
+        (ansi_width::ansi_width(starts.0), 1)
     } else {
-        cursor_pos(full, cursor)
+        cursor_pos(full, cursor, starts)
     };
 
     let v = rows_full as isize - rows as isize;
@@ -224,16 +226,16 @@ fn move_cursor(frame: &mut String, full: &str, cursor: usize, rows_full: usize) 
     }
 }
 
-fn write_full(frame: &mut String, full: &str, old: &mut String, cursor: usize, status: &str) {
+fn write_full(frame: &mut String, full: &str, old: &mut String, cursor: usize, status: &str, starts: (&str, &str)) {
     let hl = handler::highlight(full);
-    let indent = render::indent(&hl);
+    let indent = if hl.is_empty() {
+        starts.0.to_string()
+    } else {
+        render::indent(&hl, starts)
+    };
     let rows_full = render::rows(&indent);
 
-    let new = if hl.is_empty() {
-        "\x1b[35m┃\x1b[0m ".to_string()
-    } else {
-        indent.replace("\n", "\n\r")
-    };
+    let new = indent.replace("\n", "\n\r");
 
     let start = old.chars()
         .zip(new.chars())
@@ -252,12 +254,12 @@ fn write_full(frame: &mut String, full: &str, old: &mut String, cursor: usize, s
     );
     *old = new;
 
-    move_cursor(frame, full, cursor, rows_full);
+    move_cursor(frame, full, cursor, rows_full, starts);
 }
 
-fn goto_end(frame: &mut String, full: &str, cursor: usize) {
-    let old = render::rows(&render::indent(full));
-    let now = cursor_pos(full, cursor).1;
+fn goto_end(frame: &mut String, full: &str, cursor: usize, starts: (&str, &str)) {
+    let old = render::rows(&render::indent(full, starts));
+    let now = cursor_pos(full, cursor, starts).1;
     let down = old - now;
 
     if down > 0 {
@@ -274,8 +276,9 @@ fn complete(
     old: &mut String,
     cursor: &mut usize,
     status: &str,
+    starts: (&str, &str),
 ) {
-    goto_end(frame, full, *cursor);
+    goto_end(frame, full, *cursor, starts);
 
     let mut extra = String::new();
 
@@ -312,5 +315,5 @@ fn complete(
         }
     }
 
-    write_full(frame, full, old, *cursor, &format!("{status}{extra}"));
+    write_full(frame, full, old, *cursor, &format!("{status}{extra}"), starts);
 }

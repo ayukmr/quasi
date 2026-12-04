@@ -90,7 +90,7 @@ impl<P: Provider> Agent<P> {
                         match msg.role {
                             Role::User => {
                                 let hl = handler::highlight(text);
-                                out.insert_str(0, &format!("\n{}\n", render::indent(&hl)));
+                                out.insert_str(0, &format!("\n{}\n", render::prompt(&hl)));
                             }
                             Role::Assistant => {
                                 out.insert_str(0, &format!("{}\n", render::glow(text)));
