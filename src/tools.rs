@@ -295,7 +295,7 @@ fn write(args: HashMap<String, Value>) -> Result<Vec<Content>> {
     fs::create_dir_all(PathBuf::from(&path).parent().unwrap())?;
     fs::write(&path, content)?;
 
-    Ok(utils::text(format!("successfully wrote to {}", &path.to_string_lossy())))
+    Ok(utils::text(format!("successfully wrote to {}", path.to_string_lossy())))
 }
 
 fn render_write(args: HashMap<String, Value>) -> Result<String> {
@@ -304,7 +304,7 @@ fn render_write(args: HashMap<String, Value>) -> Result<String> {
 
     let syn = render::bat(&content, &["-n", "--file-name", &path.to_string_lossy()]);
 
-    Ok(format!("\x1b[1mwriting\x1b[0m \x1b[36m{}\x1b[0m:\n{}", &path.to_string_lossy(), syn))
+    Ok(format!("\x1b[1mwriting\x1b[0m \x1b[36m{}\x1b[0m:\n{}", path.to_string_lossy(), syn))
 }
 
 fn edit(args: HashMap<String, Value>) -> Result<Vec<Content>> {
@@ -321,7 +321,7 @@ fn edit(args: HashMap<String, Value>) -> Result<Vec<Content>> {
 
     fs::write(&path, replaced)?;
 
-    Ok(utils::text(format!("successfully replaced text in {}", &path.to_string_lossy())))
+    Ok(utils::text(format!("successfully replaced text in {}", path.to_string_lossy())))
 }
 
 fn render_edit(args: HashMap<String, Value>) -> Result<String> {
@@ -342,7 +342,7 @@ fn render_edit(args: HashMap<String, Value>) -> Result<String> {
     let diff_old = format_diff(prefix, suffix, &old, "-", "31", "41");
     let diff_new = format_diff(prefix, suffix, &new, "+", "32", "42");
 
-    Ok(format!("\x1b[1mediting\x1b[0m \x1b[36m{}\x1b[0m:\n{diff_old}\n{diff_new}", &path.to_string_lossy()))
+    Ok(format!("\x1b[1mediting\x1b[0m \x1b[36m{}\x1b[0m:\n{diff_old}\n{diff_new}", path.to_string_lossy()))
 }
 
 fn format_diff(prefix: &str, suffix: &str, mid: &str, marker: &str, fg: &str, hl: &str) -> String {

@@ -131,7 +131,7 @@ pub struct FileSource {
     pub data: String,
 }
 
-pub fn req<P: Provider>(body: &Body, provider: &mut P, tools: &Vec<Tool>, renderer: Renderer) -> Result<Response> {
+pub fn req<P: Provider>(body: &Body, provider: &mut P, tools: &[Tool], renderer: Renderer) -> Result<Response> {
     provider.ensure(renderer.clone())?;
 
     renderer.set_status(Some("contacting"));
@@ -255,7 +255,7 @@ pub struct Usage {
     pub output_tokens: u32,
 }
 
-fn handle_resp(resp: ResponseLazy, tools: &Vec<Tool>, renderer: Renderer) -> Result<Response> {
+fn handle_resp(resp: ResponseLazy, tools: &[Tool], renderer: Renderer) -> Result<Response> {
     let mut reader = BufReader::new(resp);
     let mut content = Vec::new();
 
@@ -347,7 +347,7 @@ fn handle_resp(resp: ResponseLazy, tools: &Vec<Tool>, renderer: Renderer) -> Res
                             let input = serde_json::from_str(&partial_json_fixer::fix_json(&json_buf))
                                 .with_context(|| format!("failed to parse {json_buf}"))?;
 
-                            let (render, fallback) = render::tool(&name, Some(tool), &input);
+                            let (render, fallback) = render::tool(name, Some(tool), &input);
                             if !fallback {
                                 renderer.write_full(&render);
                             }
