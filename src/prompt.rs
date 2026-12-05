@@ -59,7 +59,8 @@ pub fn prompt(status: Option<&str>, starts: (&str, &str)) -> Result<String> {
 
                     goto_end(&mut frame, &full, cursor, starts);
                     termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
-                    println!("\x1b[0 q\x1b[?2004l\x1b[J");
+                    println!("\x1b[0 q\x1b[?2004l\n\r\x1b[J\x1b[A");
+
                     return Ok(full);
                 }
                 b'\x7f' if !paste => {
