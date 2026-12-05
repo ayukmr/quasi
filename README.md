@@ -28,7 +28,7 @@ Quasi currently works with three providers:
 * `vercel`: Vercel AI Gateway API using a key.
 * `llama`: Local llama.cpp server without authentication.
 
-The user can choose a provider by setting `QUASI_PROVIDER` or using `/provider`.
+A provider can be chosen by setting `QUASI_PROVIDER` or using `/provider`.
 
 ## Tools
 
@@ -39,7 +39,7 @@ Quasi comes with 5 built-in tools:
 * `bash`: Call a read-only bash command, sandboxed using `sandbox-exec`.
 * `bash_unsafe`: Call a bash command with write access.
 
-`write`, `edit`, and `bash_unsafe` are all marked *dangerous*, which prompts the user to allow them to run or give a denial reason.
+`write`, `edit`, and `bash_unsafe` are all marked *dangerous*, which prompts to allow them to run or give a denial reason.
 Using `/yolo` automatically skips these confirmations.
 
 Quasi can also be extended using Lua tools. These tools should be placed in `~/.config/quasi/tools` with the `.lua` extension.
