@@ -1,5 +1,6 @@
 use std::fs;
 
+use crate::handler::THINKS;
 use crate::{Renderer, utils};
 use crate::provider::anthropic::Anthropic;
 use crate::provider::vercel::Vercel;
@@ -74,6 +75,18 @@ impl Prov {
     }
     pub fn provider_options(&self) -> Option<Value> {
         delegate_static!(self, provider_options)
+    }
+
+    pub fn cmds(&self) -> Vec<(&str, Option<Vec<&str>>)> {
+        vec![
+            ("/save", None),
+            ("/model", Some(self.models().iter().map(|(n, _)| *n).collect::<Vec<_>>())),
+            ("/think", Some(THINKS.to_vec())),
+            ("/provider", Some(vec!["anthropic", "vercel", "llama"])),
+            ("/incognito", None),
+            ("/yolo", None),
+            ("/reload", None),
+        ]
     }
 }
 

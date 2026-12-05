@@ -83,7 +83,7 @@ impl Agent {
                     Content::Text { text, .. } => {
                         match msg.role {
                             Role::User => {
-                                let hl = handler::highlight(text);
+                                let hl = handler::highlight(text, &provider.cmds());
                                 out.insert_str(0, &format!("\n{}\n", render::prompt(&hl)));
                             }
                             Role::Assistant => {
@@ -177,6 +177,7 @@ impl Agent {
 
     pub fn swap_provider(&mut self, provider: Prov) {
         self.model = provider.default().to_string();
+        self.renderer.write_check(&format!("model set to {}", self.model));
         self.provider = provider;
     }
 

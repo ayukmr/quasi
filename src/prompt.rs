@@ -7,329 +7,325 @@ use nix::unistd;
 use nix::sys::termios;
 use unicode_segmentation::UnicodeSegmentation;
 
-pub fn prompt(status: Option<&str>, starts: (&str, &str)) -> Result<String> {
-    let orig = termios::tcgetattr(io::stdin())?;
+pub fn prompt(status: Option<&str>, starts: (&str, &str), cmds: &[(&str, Option<Vec<&str>>)]) -> Result<String> {
+    Prompt::new(status, starts, cmds).prompt()
+}
 
-    let mut cfg = orig.clone();
-    termios::cfmakeraw(&mut cfg);
-    termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &cfg)?;
+struct Prompt {
+    status: Option<String>,
+    starts: (String, String),
+    cmds: Vec<(String, Option<Vec<String>>)>,
 
-    let mut out = Vec::new();
+    cursor: usize,
+    full: String,
+    old: String,
+    frame: String,
+    completions: Option<(usize, Vec<String>)>,
+    cur_cmp: usize,
+}
 
-    let mut byte = [0u8; 1];
-    let mut esc: Option<String> = None;
-    let mut paste = false;
+impl Prompt {
+    pub fn new(status: Option<&str>, starts: (&str, &str), cmds: &[(&str, Option<Vec<&str>>)]) -> Self {
+        let status = status.map(|s| s.to_string());
+        let starts = (starts.0.to_string(), starts.1.to_string());
+        let cmds = cmds.iter().map(|(k, v)| (k.to_string(), v.as_ref().map(|x| x.iter().map(|s| s.to_string()).collect()))).collect();
 
-    let mut cursor = 0;
-
-    let mut full = String::new();
-    let mut old = String::new();
-
-    let mut frame = String::new();
-
-    let mut completions: Option<(usize, Vec<String>)> = None;
-    let mut cur_cmp = 0;
-
-    print!("\x1b[6 q\x1b[?2004h");
-    let _ = io::stdout().flush();
-    write_full(&mut frame, &full, &mut old, cursor, status, starts);
-
-    loop {
-        if !frame.is_empty() {
-            print!("\x1b[?2026h{frame}\x1b[?2026l");
-            let _ = io::stdout().flush();
-            frame.clear();
+        Self {
+            status,
+            starts,
+            cmds,
+            cursor: 0,
+            full: String::new(),
+            old: String::new(),
+            frame: String::new(),
+            completions: None,
+            cur_cmp: 0,
         }
+    }
 
-        if unistd::read(io::stdin(), &mut byte).is_ok() {
-            let b = byte[0];
+    pub fn prompt(&mut self) -> Result<String> {
+        let orig = termios::tcgetattr(io::stdin())?;
 
-            match b {
-                b'\x1b' => esc = Some("\x1b".to_string()),
-                b'\x04' if !paste => {
-                    goto_end(&mut frame, &full, cursor, starts);
-                    termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
-                    println!("\x1b[0 q\x1b[?2004l");
-                    bail!("end");
-                }
-                b'\x0d' if !paste => {
-                    if full.trim().is_empty() {
-                        continue;
-                    }
+        let mut cfg = orig.clone();
+        termios::cfmakeraw(&mut cfg);
+        termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &cfg)?;
 
-                    goto_end(&mut frame, &full, cursor, starts);
-                    termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
-                    println!("\x1b[0 q\x1b[?2004l\n\r\x1b[J\x1b[A");
+        let mut out = Vec::new();
 
-                    return Ok(full);
-                }
-                b'\x7f' if !paste => {
-                    if cursor == 0 {
-                        continue;
-                    }
+        let mut byte = [0u8; 1];
+        let mut esc: Option<String> = None;
+        let mut paste = false;
 
-                    goto_end(&mut frame, &full, cursor, starts);
+        print!("\x1b[6 q\x1b[?2004h");
+        let _ = io::stdout().flush();
+        self.write_full();
 
-                    let (idx, grp) = full.grapheme_indices(true).nth(cursor - 1).unwrap();
-                    let len = grp.len();
-                    full.replace_range(idx..idx + len, "");
-                    cursor -= 1;
-
-                    write_full(&mut frame, &full, &mut old, cursor, status, starts);
-                }
-                b'\t' if !paste => {
-                    complete(
-                        true,
-                        &mut completions,
-                        &mut cur_cmp,
-                        &mut frame,
-                        &mut full,
-                        &mut old,
-                        &mut cursor,
-                        status,
-                        starts,
-                    );
-                },
-                _ if b == b'\n' || b >= 0x20 => out.push(b),
-                _ => {}
-            }
-            if b != b'\t' && esc.is_none() {
-                completions = None;
-                cur_cmp = 0;
+        loop {
+            if !self.frame.is_empty() {
+                print!("\x1b[?2026h{}\x1b[?2026l", self.frame);
+                let _ = io::stdout().flush();
+                self.frame.clear();
             }
 
-            if !out.is_empty() {
-                match str::from_utf8(&out) {
-                    Ok(s) => {
-                        if let Some(ref mut e) = esc {
-                            *e += s;
-                        } else {
-                            if !paste {
-                                goto_end(&mut frame, &full, cursor, starts);
-                            }
+            if unistd::read(io::stdin(), &mut byte).is_ok() {
+                let b = byte[0];
 
-                            let idx = cursor_idx(&full, cursor);
-                            full.insert_str(idx, s);
-                            cursor += s.graphemes(true).count();
-
-                            if !paste {
-                                write_full(&mut frame, &full, &mut old, cursor, status, starts);
-                            }
-                        }
-                        out.clear();
+                match b {
+                    b'\x1b' => esc = Some("\x1b".to_string()),
+                    b'\x04' if !paste => {
+                        self.goto_end();
+                        termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
+                        println!("\x1b[0 q\x1b[?2004l");
+                        bail!("end");
                     }
-                    Err(e) => {
-                        out.drain(..e.valid_up_to());
-                        if let Some(n) = e.error_len() {
-                            out.drain(..n);
-                        }
-                    }
-                }
-            }
-
-            if let Some(ref e) = esc && let Some(prefix) = e.get(..2) {
-                let end = e.len() > 2 && match prefix {
-                    "\x1b[" => {
-                        ('\x40'..='\x7e').contains(&e.chars().last().unwrap())
-                    }
-                    "\x1b]" | "\x1bP" | "\x1bX" | "\x1b^" | "\x1b_" => {
-                        let last = e.len() - 1;
-                        &e[last..] == "\x07" || &e[last - 1..] == "\x1b\x5c"
-                    }
-                    _ => true,
-                };
-
-                if !end {
-                    continue;
-                }
-
-                match e.as_str() {
-                    "\x1b[D" | "\x1b[C" => {
-                        completions = None;
-                        cur_cmp = 0;
-
-                        let rows_full = if cursor == 0 {
-                            1
-                        } else {
-                            cursor_pos(&full, cursor, starts).1
-                        };
-
-                        if e == "\x1b[D" {
-                            cursor = cursor.saturating_sub(1);
-                        } else if cursor < full.graphemes(true).count() {
-                            cursor += 1;
+                    b'\x0d' if !paste => {
+                        if self.full.trim().is_empty() {
+                            continue;
                         }
 
-                        move_cursor(&mut frame, &full, cursor, rows_full, starts);
+                        self.goto_end();
+                        termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
+                        println!("\x1b[0 q\x1b[?2004l\n\r\x1b[J\x1b[A");
+
+                        return Ok(self.full.clone());
                     }
-                    "\x1b[Z" => {
-                        complete(
-                            false,
-                            &mut completions,
-                            &mut cur_cmp,
-                            &mut frame,
-                            &mut full,
-                            &mut old,
-                            &mut cursor,
-                            status,
-                            starts,
-                        );
+                    b'\x7f' if !paste => {
+                        if self.cursor == 0 {
+                            continue;
+                        }
+
+                        self.goto_end();
+
+                        let (idx, grp) = self.full.grapheme_indices(true).nth(self.cursor - 1).unwrap();
+                        let len = grp.len();
+                        self.full.replace_range(idx..idx + len, "");
+                        self.cursor -= 1;
+
+                        self.write_full();
                     }
-                    "\x1b[200~" => {
-                        paste = true;
-                        goto_end(&mut frame, &full, cursor, starts);
-                    }
-                    "\x1b[201~" => {
-                        paste = false;
-                        write_full(&mut frame, &full, &mut old, cursor, status, starts);
-                    }
+                    b'\t' if !paste => {
+                        self.complete(true);
+                    },
+                    _ if b == b'\n' || b >= 0x20 => out.push(b),
                     _ => {}
                 }
-                esc = None;
-            }
-        }
-    }
-}
+                if b != b'\t' && esc.is_none() {
+                    self.completions = None;
+                    self.cur_cmp = 0;
+                }
 
-fn cursor_idx(full: &str, cursor: usize) -> usize {
-    full.grapheme_indices(true).nth(cursor).map(|(i, _)| i).unwrap_or(full.len())
-}
+                if !out.is_empty() {
+                    match str::from_utf8(&out) {
+                        Ok(s) => {
+                            if let Some(ref mut e) = esc {
+                                *e += s;
+                            } else {
+                                if !paste {
+                                    self.goto_end();
+                                }
 
-fn cursor_pos(full: &str, cursor: usize, starts: (&str, &str)) -> (usize, usize) {
-    let cols = render::size().0;
+                                let idx = self.cursor_idx();
+                                self.full.insert_str(idx, s);
+                                self.cursor += s.graphemes(true).count();
 
-    let idx = cursor_idx(full, cursor);
-    let indent = render::indent(&full[..idx], starts);
+                                if !paste {
+                                    self.write_full();
+                                }
+                            }
+                            out.clear();
+                        }
+                        Err(e) => {
+                            out.drain(..e.valid_up_to());
+                            if let Some(n) = e.error_len() {
+                                out.drain(..n);
+                            }
+                        }
+                    }
+                }
 
-    let rows = render::rows(&indent);
-    let pos = ansi_width::ansi_width(indent.split("\n").last().unwrap()) % cols;
+                if let Some(ref e) = esc && let Some(prefix) = e.get(..2) {
+                    let end = e.len() > 2 && match prefix {
+                        "\x1b[" => {
+                            ('\x40'..='\x7e').contains(&e.chars().last().unwrap())
+                        }
+                        "\x1b]" | "\x1bP" | "\x1bX" | "\x1b^" | "\x1b_" => {
+                            let last = e.len() - 1;
+                            &e[last..] == "\x07" || &e[last - 1..] == "\x1b\x5c"
+                        }
+                        _ => true,
+                    };
 
-    (pos, rows)
-}
+                    if !end {
+                        continue;
+                    }
 
-fn move_cursor(frame: &mut String, full: &str, cursor: usize, rows_full: usize, starts: (&str, &str)) {
-    let (pos, rows) = if cursor == 0 {
-        (ansi_width::ansi_width(starts.0), 1)
-    } else {
-        cursor_pos(full, cursor, starts)
-    };
+                    match e.as_str() {
+                        "\x1b[D" | "\x1b[C" => {
+                            self.completions = None;
+                            self.cur_cmp = 0;
 
-    let v = rows_full as isize - rows as isize;
-    if v > 0 {
-        *frame += &format!("\x1b[{}A", v);
-    } else if v < 0 {
-        *frame += &format!("\x1b[{}B", -v);
-    }
+                            let rows_full = if self.cursor == 0 {
+                                1
+                            } else {
+                                self.cursor_pos().1
+                            };
 
-    *frame += "\r";
-    if pos > 0 {
-        *frame += &format!("\x1b[{pos}C");
-    }
-}
+                            if e == "\x1b[D" {
+                                self.cursor = self.cursor.saturating_sub(1);
+                            } else if self.cursor < self.full.graphemes(true).count() {
+                                self.cursor += 1;
+                            }
 
-fn write_full(
-    frame: &mut String,
-    full: &str,
-    old: &mut String,
-    cursor: usize,
-    status: Option<&str>,
-    starts: (&str, &str),
-) {
-    let hl = handler::highlight(full);
-    let indent = if hl.is_empty() {
-        starts.0.to_string()
-    } else {
-        render::indent(&hl, starts)
-    };
-    let rows_full = render::rows(&indent);
-
-    let new = indent.replace("\n", "\n\r");
-
-    let start = old.chars()
-        .zip(new.chars())
-        .take_while(|(o, n)| o == n)
-        .map(|(c, _)| c.len_utf8())
-        .sum();
-
-    let line_start = new[..start].rfind("\n").map_or(0, |n| n + 1);
-    let tail = &new[line_start..];
-
-    let up = render::rows(&old[line_start..]) - 1;
-
-    *frame += &format!(
-        "{}\r\x1b[J{tail}{}",
-        if up > 0 { format!("\x1b[{up}A") } else { "".to_string() },
-        if let Some(s) = status { format!("\n\r{s}\x1b[{}A", render::rows(s)) } else { "".to_string() },
-    );
-    *old = new;
-
-    move_cursor(frame, full, cursor, rows_full, starts);
-}
-
-fn goto_end(frame: &mut String, full: &str, cursor: usize, starts: (&str, &str)) {
-    let old = render::rows(&render::indent(full, starts));
-    let now = cursor_pos(full, cursor, starts).1;
-    let down = old - now;
-
-    if down > 0 {
-        *frame += &format!("\x1b[{down}B\r");
-    }
-}
-
-fn complete(
-    forward: bool,
-    completions: &mut Option<(usize, Vec<String>)>,
-    cur_cmp: &mut usize,
-    frame: &mut String,
-    full: &mut String,
-    old: &mut String,
-    cursor: &mut usize,
-    status: Option<&str>,
-    starts: (&str, &str),
-) {
-    goto_end(frame, full, *cursor, starts);
-
-    let mut extra = String::new();
-
-    if let Some((idx, ref cmps)) = *completions {
-        let fwd = (*cur_cmp + 1) % cmps.len();
-        let bck = (*cur_cmp + cmps.len() - 1) % cmps.len();
-
-        let last = &cmps[*cur_cmp];
-
-        *cur_cmp = if forward { fwd } else { bck };
-        let cmp = &cmps[*cur_cmp];
-
-        full.replace_range(idx..idx + last.len(), cmp);
-        *cursor = idx + cmp.len();
-
-        extra = format!(" · ({}/{})", *cur_cmp + 1, cmps.len());
-    } else {
-        let cidx = cursor_idx(full, *cursor);
-        *completions = handler::complete(full, cidx);
-
-        if let Some((idx, ref cmps)) = *completions {
-            if !cmps.is_empty() {
-                let cmp = &cmps[*cur_cmp];
-                full.replace_range(idx..cidx, cmp);
-
-                *cur_cmp = 0;
-                *cursor = idx + cmp.len();
-
-                extra = format!(" · ({}/{})", *cur_cmp + 1, cmps.len());
-            }
-            if cmps.is_empty() || cmps.len() == 1 {
-                *completions = None;
+                            self.move_cursor(rows_full);
+                        }
+                        "\x1b[Z" => {
+                            self.complete(false);
+                        }
+                        "\x1b[200~" => {
+                            paste = true;
+                            self.goto_end();
+                        }
+                        "\x1b[201~" => {
+                            paste = false;
+                            self.write_full();
+                        }
+                        _ => {}
+                    }
+                    esc = None;
+                }
             }
         }
     }
 
-    write_full(
-        frame,
-        full,
-        old,
-        *cursor,
-        status.map(|s| format!("{s}{extra}")).as_deref(),
-        starts,
-    );
+    fn cursor_idx(&self) -> usize {
+        self.full.grapheme_indices(true).nth(self.cursor).map(|(i, _)| i).unwrap_or(self.full.len())
+    }
+
+    fn cursor_pos(&self) -> (usize, usize) {
+        let cols = render::size().0;
+
+        let idx = self.cursor_idx();
+        let indent = render::indent(&self.full[..idx], (&self.starts.0, &self.starts.1));
+
+        let rows = render::rows(&indent);
+        let pos = ansi_width::ansi_width(indent.split("\n").last().unwrap()) % cols;
+
+        (pos, rows)
+    }
+
+    fn move_cursor(&mut self, rows_full: usize) {
+        let (pos, rows) = if self.cursor == 0 {
+            (ansi_width::ansi_width(&self.starts.0), 1)
+        } else {
+            self.cursor_pos()
+        };
+
+        let v = rows_full as isize - rows as isize;
+        if v > 0 {
+            self.frame += &format!("\x1b[{}A", v);
+        } else if v < 0 {
+            self.frame += &format!("\x1b[{}B", -v);
+        }
+
+        self.frame += "\r";
+        if pos > 0 {
+            self.frame += &format!("\x1b[{pos}C");
+        }
+    }
+
+    fn write_full(&mut self) {
+        let cs: Vec<(&str, Option<Vec<&str>>)> = self.cmds
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_ref().map(|x| x.iter().map(|s| s.as_str()).collect())))
+            .collect();
+        let hl = handler::highlight(&self.full, &cs);
+
+        let indent = if hl.is_empty() {
+            self.starts.0.to_string()
+        } else {
+            render::indent(&hl, (&self.starts.0, &self.starts.1))
+        };
+        let rows_full = render::rows(&indent);
+
+        let new = indent.replace("\n", "\n\r");
+
+        let start = self.old.chars()
+            .zip(new.chars())
+            .take_while(|(o, n)| o == n)
+            .map(|(c, _)| c.len_utf8())
+            .sum();
+
+        let line_start = new[..start].rfind("\n").map_or(0, |n| n + 1);
+        let tail = &new[line_start..];
+
+        let up = render::rows(&self.old[line_start..]) - 1;
+
+        self.frame += &format!(
+            "{}\r\x1b[J{tail}{}",
+            if up > 0 { format!("\x1b[{up}A") } else { "".to_string() },
+            if let Some(ref s) = self.status { format!("\n\r{s}\x1b[{}A", render::rows(s)) } else { "".to_string() },
+        );
+        self.old = new;
+
+        self.move_cursor(rows_full);
+    }
+
+    fn goto_end(&mut self) {
+        let old = render::rows(&render::indent(&self.full, (&self.starts.0, &self.starts.1)));
+        let now = self.cursor_pos().1;
+        let down = old - now;
+
+        if down > 0 {
+            self.frame += &format!("\x1b[{down}B\r");
+        }
+    }
+
+    fn complete(&mut self, forward: bool) {
+        self.goto_end();
+
+        let mut extra = String::new();
+
+        if let Some((idx, ref cmps)) = self.completions {
+            let fwd = (self.cur_cmp + 1) % cmps.len();
+            let bck = (self.cur_cmp + cmps.len() - 1) % cmps.len();
+
+            let last = &cmps[self.cur_cmp];
+
+            self.cur_cmp = if forward { fwd } else { bck };
+            let cmp = &cmps[self.cur_cmp];
+
+            self.full.replace_range(idx..idx + last.len(), cmp);
+            self.cursor = idx + cmp.len();
+
+            extra = format!(" · ({}/{})", self.cur_cmp + 1, cmps.len());
+        } else {
+            let cidx = self.cursor_idx();
+            let cs: Vec<(&str, Option<Vec<&str>>)> = self.cmds
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_ref().map(|x| x.iter().map(|s| s.as_str()).collect())))
+                .collect();
+
+            self.completions = handler::complete(&self.full, cidx, &cs);
+
+            if let Some((idx, ref cmps)) = self.completions {
+                if !cmps.is_empty() {
+                    let cmp = &cmps[self.cur_cmp];
+                    self.full.replace_range(idx..cidx, cmp);
+
+                    self.cur_cmp = 0;
+                    self.cursor = idx + cmp.len();
+
+                    extra = format!(" · ({}/{})", self.cur_cmp + 1, cmps.len());
+                }
+                if cmps.is_empty() || cmps.len() == 1 {
+                    self.completions = None;
+                }
+            }
+        }
+
+        let old = self.status.clone();
+        self.status = old.as_ref().map(|s| format!("{s}{extra}"));
+        self.write_full();
+        self.status = old;
+    }
 }

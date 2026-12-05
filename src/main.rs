@@ -1,5 +1,4 @@
 use quasi::{Agent, Renderer, agent, handler, prompt, render, utils};
-use quasi::handler::{CMDS, THINKS};
 use quasi::provider::{Prov, Provider};
 use quasi::provider::anthropic::Anthropic;
 
@@ -52,16 +51,6 @@ fn main() -> Result<()> {
         Agent::new(provider, renderer.clone())
     }?;
 
-    let _ = CMDS.set(vec![
-        ("/save", None),
-        ("/model", Some(agent.provider.models().iter().map(|(n, _)| *n).collect::<Vec<_>>())),
-        ("/think", Some(THINKS.to_vec())),
-        ("/provider", Some(vec!["anthropic", "vercel", "llama"])),
-        ("/incognito", None),
-        ("/yolo", None),
-        ("/reload", None),
-    ]);
-
     let _ = utils::set_echo(false);
 
     loop {
@@ -93,7 +82,7 @@ fn main() -> Result<()> {
             render::tokens(agent.usage.cache_read_input_tokens),
             render::tokens(agent.usage.output_tokens),
         );
-        let readline = prompt::prompt(Some(&line), ("\x1b[35m┃\x1b[0m ", "\x1b[35m┃\x1b[0m "));
+        let readline = prompt::prompt(Some(&line), ("\x1b[35m┃\x1b[0m ", "\x1b[35m┃\x1b[0m "), &agent.provider.cmds());
 
         match readline {
             Ok(prompt) => {

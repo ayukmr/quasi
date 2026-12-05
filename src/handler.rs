@@ -2,7 +2,6 @@ use crate::provider::Prov;
 use crate::{Agent, agent, utils};
 
 use std::{env, fs};
-use std::sync::OnceLock;
 use std::sync::atomic::Ordering;
 use std::path::{Path, PathBuf};
 
@@ -10,8 +9,6 @@ use anyhow::Result;
 use regex::Regex;
 
 pub const THINKS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
-
-pub static CMDS: OnceLock<Vec<(&str, Option<Vec<&str>>)>> = OnceLock::new();
 
 pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
     if prompt == "/save" {
@@ -25,7 +22,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
     } else if let Some(model) = prompt.strip_prefix("/model ") {
         if let Some((_, full)) = agent.provider.models().iter().find(|(s, _)| s == &model) {
             agent.model = full.to_string();
-            agent.renderer.write_check(&format!("model set to {model}"));
+            agent.renderer.write_check(&format!("model set to {full}"));
         } else {
             agent.renderer.write_cross(&format!("invalid model id \"{model}\""));
         }
@@ -71,7 +68,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
     Ok(())
 }
 
-pub fn complete(line: &str, pos: usize) -> Option<(usize, Vec<String>)> {
+pub fn complete(line: &str, pos: usize, cmds: &[(&str, Option<Vec<&str>>)]) -> Option<(usize, Vec<String>)> {
     let up_to = &line[..pos];
     let start = up_to.rfind(' ').map_or(0, |i| i + 1);
     let cur = &line[start..pos];
@@ -116,14 +113,13 @@ pub fn complete(line: &str, pos: usize) -> Option<(usize, Vec<String>)> {
         return Some((start + 1, files));
     }
 
-    let all = CMDS.get().map(|c| c.as_slice()).unwrap_or(&[]);
-    let cmds: Vec<&str> = all.iter().map(|(c, _)| *c).collect();
+    let all: Vec<&str> = cmds.iter().map(|(c, _)| *c).collect();
     let prefix = &line[..line.find(' ').unwrap_or(0)];
 
-    let poss = if let Some((_, Some(arg))) = all.iter().find(|(c, _)| c == &prefix) {
+    let poss = if let Some((_, Some(arg))) = cmds.iter().find(|(c, _)| c == &prefix) {
         arg
     } else if !up_to.contains(' ') && up_to.starts_with('/') {
-        cmds.as_slice()
+        all.as_slice()
     } else {
         return None;
     };
@@ -137,11 +133,8 @@ pub fn complete(line: &str, pos: usize) -> Option<(usize, Vec<String>)> {
     Some((start, matches))
 }
 
-pub fn highlight(full: &str) -> String {
-    let cmds_or = CMDS
-        .get()
-        .map(|c| c.as_slice())
-        .unwrap_or(&[])
+pub fn highlight(full: &str, cmds: &[(&str, Option<Vec<&str>>)]) -> String {
+    let cmds_or = cmds
         .iter()
         .map(|(c, _)| regex::escape(c))
         .collect::<Vec<_>>()

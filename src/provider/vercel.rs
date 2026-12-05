@@ -19,9 +19,8 @@ impl Provider for Vercel {
     const MINI: &str = "deepseek/deepseek-v4-flash-0731";
     const MODELS: &[(&str, &str)] = &[
         ("deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017"),
-        ("glm-5.3-flash", "zai/glm-5.3-flash"),
         ("kimi-k3.1-pro", "moonshotai/kimi-k3.1-pro"),
-        ("ergo-1.0", "amazon/ergo-1.0"),
+        ("gemini-4-hydrogen", "google/gemini-4-hydrogen"),
     ];
 
     fn get(renderer: Renderer) -> Result<Self> {
@@ -58,7 +57,7 @@ impl Vercel {
 
         loop {
             renderer.flush();
-            if let Ok(s) = prompt::prompt(None, starts) {
+            if let Ok(s) = prompt::prompt(None, starts, &[]) {
                 let key = s.trim();
 
                 let resp = minreq::get("https://ai-gateway.vercel.sh/v1/credits")
