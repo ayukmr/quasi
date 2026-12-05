@@ -1,5 +1,5 @@
-use crate::{Agent, Renderer, agent, utils};
-use crate::provider::Provider;
+use crate::provider::Prov;
+use crate::{Agent, agent, utils};
 
 use std::{env, fs};
 use std::sync::OnceLock;
@@ -13,46 +13,54 @@ pub const THINKS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
 pub static CMDS: OnceLock<Vec<(&str, Option<Vec<&str>>)>> = OnceLock::new();
 
-pub fn handle<P: Provider>(prompt: &str, agent: &mut Agent<P>, renderer: Renderer) -> Result<()> {
+pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
     if prompt == "/save" {
         agent.save()?;
         if let Some(ref save) = agent.save {
-            renderer.write_check(&format!("saved to {save}"));
+            agent.renderer.write_check(&format!("saved to {save}"));
         }
     } else if let Some(name) = prompt.strip_prefix("/save ") {
         agent.update_save(name)?;
-        renderer.write_check(&format!("saved to {name}"));
+        agent.renderer.write_check(&format!("saved to {name}"));
     } else if let Some(model) = prompt.strip_prefix("/model ") {
-        if let Some((_, full)) = P::MODELS.iter().find(|(s, _)| s == &model) {
+        if let Some((_, full)) = agent.provider.models().iter().find(|(s, _)| s == &model) {
             agent.model = full.to_string();
-            renderer.write_check(&format!("model set to {model}"));
+            agent.renderer.write_check(&format!("model set to {model}"));
         } else {
-            renderer.write_cross(&format!("invalid model id \"{model}\""));
+            agent.renderer.write_cross(&format!("invalid model id \"{model}\""));
         }
     } else if let Some(think) = prompt.strip_prefix("/think ") {
         if THINKS.contains(&think) {
             agent.thinking = think.to_string();
-            renderer.write_check(&format!("thinking set to {think}"));
+            agent.renderer.write_check(&format!("thinking set to {think}"));
         } else {
-            renderer.write_cross(&format!("invalid thinking level \"{think}\""));
+            agent.renderer.write_cross(&format!("invalid thinking level \"{think}\""));
+        }
+    } else if let Some(prov) = prompt.strip_prefix("/provider ") {
+        match Prov::from_str(prov, agent.renderer.clone()) {
+            Ok(p) => {
+                agent.swap_provider(p);
+                agent.renderer.write_check(&format!("provider changed to {prov}"));
+            }
+            Err(e) => agent.renderer.write_cross(&format!("{e}")),
         }
     } else if prompt == "/incognito" {
         agent.incognito = !agent.incognito;
         if agent.incognito {
-            renderer.write_check("incognito enabled");
+            agent.renderer.write_check("incognito enabled");
         } else {
-            renderer.write_cross("incognito disabled");
+            agent.renderer.write_cross("incognito disabled");
         }
     } else if prompt == "/yolo" {
         agent.yolo = !agent.yolo;
         if agent.yolo {
-            renderer.write_check("yolo enabled");
+            agent.renderer.write_check("yolo enabled");
         } else {
-            renderer.write_cross("yolo disabled");
+            agent.renderer.write_cross("yolo disabled");
         }
     } else if prompt == "/reload" {
         agent.reload()?;
-        renderer.write_check("reloaded tools");
+        agent.renderer.write_check("reloaded tools");
     } else {
         agent.prompt(prompt)?;
         if !agent.incognito && (agent.save.is_some() || !agent::INTERRUPTED.load(Ordering::SeqCst)) {

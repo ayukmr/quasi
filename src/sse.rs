@@ -1,5 +1,5 @@
 use crate::agent;
-use crate::provider::Provider;
+use crate::provider::Prov;
 use crate::render::{self, Renderer};
 use crate::tools::Tool;
 
@@ -131,13 +131,13 @@ pub struct FileSource {
     pub data: String,
 }
 
-pub fn req<P: Provider>(body: &Body, provider: &mut P, tools: &[Tool], renderer: Renderer) -> Result<Response> {
+pub fn req(body: &Body, provider: &mut Prov, tools: &[Tool], renderer: Renderer) -> Result<Response> {
     provider.ensure(renderer.clone())?;
 
     renderer.set_status(Some("contacting"));
 
     let json = serde_json::to_string(body)?;
-    let resp = provider.add_headers(minreq::post(P::API))
+    let resp = provider.add_headers(minreq::post(provider.api()))
         .with_header("Accept", "text/event-stream")
         .with_body(json)
         .send_lazy()?;
@@ -155,28 +155,34 @@ pub fn req<P: Provider>(body: &Body, provider: &mut P, tools: &[Tool], renderer:
     handle_resp(resp, tools, renderer)
 }
 
-pub fn complete<P: Provider>(
+pub fn complete(
     model: &str,
     system: &str,
     user: &str,
     max_tokens: u32,
-    provider: &mut P,
+    provider: &mut Prov,
     renderer: Renderer,
 ) -> Result<String> {
     provider.ensure(renderer.clone())?;
+
+    let sys = if let Some(psys) = provider.system() {
+        json!([
+            { "type": "text", "text": psys },
+            { "type": "text", "text": system },
+        ])
+    } else {
+        json!(system)
+    };
 
     let json = json!({
         "model": model,
         "max_tokens": max_tokens,
         "thinking": { "type": "disabled" },
-        "system": [
-            { "type": "text", "text": P::SYSTEM },
-            { "type": "text", "text": system },
-        ],
+        "system": sys,
         "messages": [{ "role": "user", "content": user }],
     }).to_string();
 
-    let resp = provider.add_headers(minreq::post(P::API))
+    let resp = provider.add_headers(minreq::post(provider.api()))
         .with_header("Accept", "application/json")
         .with_body(json)
         .send()?;

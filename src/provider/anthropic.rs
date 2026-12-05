@@ -59,7 +59,7 @@ impl Provider for Anthropic {
     const NAME: &str = "anthropic";
     const API: &str = "https://api.anthropic.com/v1/messages?beta=true";
     const SYMBOL: &str = "\x1b[38;5;173m\x1b[0m";
-    const SYSTEM: &str = "You are Claude Code, Anthropic's official CLI for Claude.";
+    const SYSTEM: Option<&str> = Some("You are Claude Code, Anthropic's official CLI for Claude.");
     const DEFAULT: &str = "claude-sonnet-5-5";
     const MINI: &str = "claude-haiku-5-5";
     const MODELS: &[(&str, &str)] = &[

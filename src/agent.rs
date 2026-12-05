@@ -1,5 +1,5 @@
 use crate::{handler, render, utils};
-use crate::provider::Provider;
+use crate::provider::Prov;
 use crate::render::{Decision, Renderer};
 use crate::sse::{self, Body, Content, Message, StrContent, OutputConfig, Role, StopReason, Thinking, Usage};
 use crate::tools::{self, Tool};
@@ -30,13 +30,12 @@ Do not quote the slug.
 Examples of valid responses: "renderer-fix", "bird-search", "http-client-test", "large-scale-database-migration".
 Examples of invalid responses: "", " ", "unrelated-slug", "rnado_Mslug", "'quoted slug'", "very-long-slug-with-many-unnecessary-parts"."#;
 
-pub struct Agent<P: Provider> {
+pub struct Agent {
     pub model: String,
     pub thinking: String,
-    renderer: Renderer,
-    provider: P,
+    pub renderer: Renderer,
+    pub provider: Prov,
     tools: Vec<Tool>,
-    system: Vec<Content>,
     pub messages: Vec<Message>,
     pub usage: Usage,
     pub incognito: bool,
@@ -48,25 +47,20 @@ pub struct Agent<P: Provider> {
 pub struct AgentSave {
     model: String,
     thinking: String,
-    system: Vec<Content>,
     messages: Vec<Message>,
     usage: Usage,
 }
 
-impl<P: Provider> Agent<P> {
-    pub fn new(renderer: Renderer) -> Result<Agent<P>> {
-        let provider = Provider::get(renderer.clone())?;
+impl Agent {
+    pub fn new(provider: Prov, renderer: Renderer) -> Result<Agent> {
+        let model = provider.default().to_string();
 
         Ok(Self {
+            model,
             provider,
-            model: P::DEFAULT.to_string(),
             thinking: "low".to_string(),
             renderer: renderer.clone(),
             tools: tools::tools(renderer)?,
-            system: vec![
-                Content::Text { text: P::SYSTEM.to_string(), cache_control: None },
-                Content::Text { text: SYSTEM.to_string(), cache_control: None },
-            ],
             messages: Vec::new(),
             usage: Usage::default(),
             yolo: false,
@@ -75,7 +69,7 @@ impl<P: Provider> Agent<P> {
         })
     }
 
-    pub fn load(renderer: Renderer, name: &str) -> Result<Self> {
+    pub fn load(provider: Prov, renderer: Renderer, name: &str) -> Result<Self> {
         let file = utils::state_dir().join(format!("{name}.json"));
         let json = fs::read_to_string(file)?;
         let save: AgentSave = serde_json::from_str(&json)?;
@@ -117,22 +111,18 @@ impl<P: Provider> Agent<P> {
 
         print!("{out}");
 
-        let model = if P::MODELS.iter().any(|(_, f)| f == &save.model) {
+        let model = if provider.models().iter().any(|(_, f)| f == &save.model) {
             save.model
         } else {
-            P::DEFAULT.to_string()
+            provider.default().to_string()
         };
 
         Ok(Self {
+            provider,
             model,
             tools,
             thinking: save.thinking,
             renderer: renderer.clone(),
-            provider: Provider::get(renderer)?,
-            system: vec![
-                Content::Text { text: P::SYSTEM.to_string(), cache_control: None },
-                Content::Text { text: SYSTEM.to_string(), cache_control: None },
-            ],
             messages: save.messages,
             usage: save.usage,
             incognito: false,
@@ -145,7 +135,6 @@ impl<P: Provider> Agent<P> {
         let save = AgentSave {
             model: self.model.clone(),
             thinking: self.thinking.clone(),
-            system: self.system.clone(),
             messages: self.messages.clone(),
             usage: self.usage,
         };
@@ -186,6 +175,11 @@ impl<P: Provider> Agent<P> {
         Ok(())
     }
 
+    pub fn swap_provider(&mut self, provider: Prov) {
+        self.model = provider.default().to_string();
+        self.provider = provider;
+    }
+
     fn get_slug(&mut self) -> Result<String> {
         let msg = self.messages
             .first()
@@ -197,8 +191,10 @@ impl<P: Provider> Agent<P> {
             })
             .context("no message for naming")?;
 
+        let mini = self.provider.mini();
+
         let raw = sse::complete(
-            P::MINI,
+            mini,
             SLUG_SYSTEM,
             &format!("<message>{msg}</message>"),
             32,
@@ -228,11 +224,20 @@ impl<P: Provider> Agent<P> {
     }
 
     fn body(&self) -> Body {
+        let sys = Content::Text { text: SYSTEM.to_string(), cache_control: None };
+
         Body {
             model: self.model.clone(),
             max_tokens: 65_536,
             stream: true,
-            system: self.system.clone(),
+            system: if let Some(psys) = self.provider.system() {
+                vec![
+                    Content::Text { text: psys.to_string(), cache_control: None },
+                    sys,
+                ]
+            } else {
+                vec![sys]
+            },
             tools: self.tools.iter().map(Tool::to_json).collect(),
             messages: self.messages.clone(),
             thinking: Thinking {
@@ -242,13 +247,16 @@ impl<P: Provider> Agent<P> {
             output_config: OutputConfig {
                 effort: self.thinking.clone(),
             },
-            provider_options: P::provider_options(),
+            provider_options: self.provider.provider_options(),
         }
     }
 
     fn rewind(&mut self) {
         if let Some(m) = self.messages.last_mut() && matches!(m.role, Role::Assistant) {
             m.content.retain(|c| matches!(c, Content::Text { .. } | Content::Thinking { .. } | Content::RedactedThinking { .. }));
+            if matches!(m.content.last(), Some(Content::Thinking { .. }) | Some(Content::RedactedThinking { .. })) {
+                m.content.pop();
+            }
             if m.content.is_empty() {
                 self.messages.pop();
             }

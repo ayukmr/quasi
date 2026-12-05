@@ -1,17 +1,87 @@
 use std::fs;
 
 use crate::{Renderer, utils};
+use crate::provider::anthropic::Anthropic;
+use crate::provider::vercel::Vercel;
+use crate::provider::llama::Llama;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use minreq::Request;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+pub enum Prov {
+    Anthropic(Anthropic),
+    Vercel(Vercel),
+    Llama(Llama),
+}
+
+macro_rules! delegate {
+    ($self:ident, $f:ident $(, $arg:ident)*) => {
+        match $self {
+            Prov::Anthropic(p) => p.$f($($arg),*),
+            Prov::Vercel(p) => p.$f($($arg),*),
+            Prov::Llama(p) => p.$f($($arg),*),
+        }
+    };
+}
+
+macro_rules! delegate_static {
+    ($self:ident, $f:ident $(, $arg:ident)*) => {
+        match $self {
+            Prov::Anthropic(_) => Anthropic::$f($($arg),*),
+            Prov::Vercel(_) => Vercel::$f($($arg),*),
+            Prov::Llama(_) => Llama::$f($($arg),*),
+        }
+    };
+}
+
+macro_rules! delegate_const {
+    ($self:ident, $c:ident) => {
+        match $self {
+            Prov::Anthropic(_) => Anthropic::$c,
+            Prov::Vercel(_) => Vercel::$c,
+            Prov::Llama(_) => Llama::$c,
+        }
+    };
+}
+
+impl Prov {
+    pub fn from_str(s: &str, renderer: Renderer) -> Result<Self> {
+        let prov = match s {
+            "anthropic" => Prov::Anthropic(Anthropic::get(renderer)?),
+            "vercel" => Prov::Vercel(Vercel::get(renderer)?),
+            "llama" => Prov::Llama(Llama::get(renderer)?),
+            _ => bail!("invalid provider \"{s}\""),
+        };
+
+        Ok(prov)
+    }
+
+    pub fn name(&self) -> &'static str { delegate_const!(self, NAME) }
+    pub fn api(&self) -> &'static str { delegate_const!(self, API) }
+    pub fn symbol(&self) -> &'static str { delegate_const!(self, SYMBOL) }
+    pub fn system(&self) -> Option<&'static str> { delegate_const!(self, SYSTEM) }
+    pub fn default(&self) -> &'static str { delegate_const!(self, DEFAULT) }
+    pub fn mini(&self) -> &'static str { delegate_const!(self, MINI) }
+    pub fn models(&self) -> &'static [(&'static str, &'static str)] { delegate_const!(self, MODELS) }
+
+    pub fn ensure(&mut self, renderer: Renderer) -> Result<()> {
+        delegate!(self, ensure, renderer)
+    }
+    pub fn add_headers(&mut self, req: Request) -> Request {
+        delegate!(self, add_headers, req)
+    }
+    pub fn provider_options(&self) -> Option<Value> {
+        delegate_static!(self, provider_options)
+    }
+}
 
 pub trait Provider {
     const NAME: &str;
     const API: &str;
     const SYMBOL: &str;
-    const SYSTEM: &str;
+    const SYSTEM: Option<&str>;
     const DEFAULT: &str;
     const MINI: &str;
     const MODELS: &[(&str, &str)];

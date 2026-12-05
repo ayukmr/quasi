@@ -14,7 +14,7 @@ impl Provider for Vercel {
     const NAME: &str = "vercel";
     const API: &str = "https://ai-gateway.vercel.sh/v1/messages";
     const SYMBOL: &str = "\x1b[38;5;252m\x1b[0m";
-    const SYSTEM: &str = "";
+    const SYSTEM: Option<&str> = None;
     const DEFAULT: &str = "moonshotai/kimi-k3.1-pro";
     const MINI: &str = "deepseek/deepseek-v4-flash-0731";
     const MODELS: &[(&str, &str)] = &[

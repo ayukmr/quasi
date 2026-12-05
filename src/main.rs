@@ -1,7 +1,6 @@
 use quasi::{Agent, Renderer, agent, handler, prompt, render, utils};
 use quasi::handler::{CMDS, THINKS};
-use quasi::provider::Provider;
-use quasi::provider::vercel::Vercel;
+use quasi::provider::{Prov, Provider};
 use quasi::provider::anthropic::Anthropic;
 
 use std::{env, thread};
@@ -32,29 +31,32 @@ fn main() -> Result<()> {
         }
     });
 
-    match env::var("QUASI_PROVIDER").as_deref() {
-        Ok("anthropic") => repl::<Anthropic>(renderer),
-        Ok("vercel") => repl::<Vercel>(renderer),
-        Err(_) => repl::<Anthropic>(renderer),
+    let provider = match env::var("QUASI_PROVIDER").as_deref() {
         Ok(s) => {
-            renderer.write_cross(&format!("invalid provider \"{s}\""));
-            renderer.flush();
-            Ok(())
+            let prov = Prov::from_str(s, renderer.clone());
+            match prov {
+                Ok(p) => p,
+                Err(e) => {
+                    renderer.write_cross(&format!("{e}"));
+                    renderer.flush();
+                    return Ok(());
+                }
+            }
         },
-    }
-}
+        Err(_) => Prov::Anthropic(Anthropic::load()?),
+    };
 
-fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
-    let mut agent: Agent<P> = if let Some(name) = env::args().nth(1) {
-        Agent::load(renderer.clone(), &name)
+    let mut agent: Agent = if let Some(name) = env::args().nth(1) {
+        Agent::load(provider, renderer.clone(), &name)
     } else {
-        Agent::new(renderer.clone())
+        Agent::new(provider, renderer.clone())
     }?;
 
     let _ = CMDS.set(vec![
         ("/save", None),
-        ("/model", Some(P::MODELS.iter().map(|(n, _)| *n).collect::<Vec<_>>())),
+        ("/model", Some(agent.provider.models().iter().map(|(n, _)| *n).collect::<Vec<_>>())),
         ("/think", Some(THINKS.to_vec())),
+        ("/provider", Some(vec!["anthropic", "vercel", "llama"])),
         ("/incognito", None),
         ("/yolo", None),
         ("/reload", None),
@@ -83,8 +85,8 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
             "{}{}{} \x1b[1m{}\x1b[0m \x1b[2m({})\x1b[0m · \x1b[2m↑\x1b[0m{}/\x1b[2m↟\x1b[0m{}/\x1b[2m⟳\x1b[0m{} \x1b[2m↓\x1b[0m{}",
             if status.is_empty() { String::new() } else { format!("{status} · ") },
             agent.save.as_ref().map_or(String::new(), |n| format!("{n} · ")),
-            P::SYMBOL,
-            P::MODELS.iter().find(|(_, f)| f == &agent.model).unwrap().0,
+            agent.provider.symbol(),
+            agent.provider.models().iter().find(|(_, f)| f == &agent.model).unwrap().0,
             agent.thinking,
             render::tokens(agent.usage.input_tokens + agent.usage.cache_creation_input_tokens + agent.usage.cache_read_input_tokens),
             render::tokens(agent.usage.cache_creation_input_tokens),
@@ -99,7 +101,7 @@ fn repl<P: Provider>(renderer: Renderer) -> Result<()> {
                     continue;
                 }
 
-                let res = handler::handle(&prompt, &mut agent, renderer.clone());
+                let res = handler::handle(&prompt, &mut agent);
 
                 if let Err(e) = res {
                     renderer.set_status(None);

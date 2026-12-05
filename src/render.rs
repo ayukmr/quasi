@@ -264,7 +264,7 @@ impl Renderer {
         let state = &mut *self.state();
 
         print!("\x1b[?2026h{}\x1b[?2026l", state.queue);
-        io::stdout().flush().ok();
+        let _ = io::stdout().flush();
 
         state.queue.clear();
     }

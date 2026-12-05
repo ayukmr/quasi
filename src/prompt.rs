@@ -31,13 +31,13 @@ pub fn prompt(status: Option<&str>, starts: (&str, &str)) -> Result<String> {
     let mut cur_cmp = 0;
 
     print!("\x1b[6 q\x1b[?2004h");
-    io::stdout().flush().ok();
+    let _ = io::stdout().flush();
     write_full(&mut frame, &full, &mut old, cursor, status, starts);
 
     loop {
         if !frame.is_empty() {
             print!("\x1b[?2026h{frame}\x1b[?2026l");
-            io::stdout().flush().ok();
+            let _ = io::stdout().flush();
             frame.clear();
         }
 
@@ -259,7 +259,7 @@ fn write_full(
     *frame += &format!(
         "{}\r\x1b[J{tail}{}",
         if up > 0 { format!("\x1b[{up}A") } else { "".to_string() },
-        if let Some(s) = status { format!("\n\r{s}\x1b[1A") } else { "".to_string() },
+        if let Some(s) = status { format!("\n\r{s}\x1b[{}A", render::rows(s)) } else { "".to_string() },
     );
     *old = new;
 
