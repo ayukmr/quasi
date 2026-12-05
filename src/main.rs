@@ -101,6 +101,7 @@ fn main() -> Result<()> {
         }
     }
 
+    let _ = utils::set_echo(true);
     println!();
 
     Ok(())

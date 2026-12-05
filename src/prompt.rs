@@ -1,4 +1,4 @@
-use crate::{handler, render};
+use crate::{handler, render, utils};
 
 use std::io::{self, Write};
 
@@ -28,7 +28,13 @@ impl Prompt {
     pub fn new(status: Option<&str>, starts: (&str, &str), cmds: &[(&str, Option<Vec<&str>>)]) -> Self {
         let status = status.map(|s| s.to_string());
         let starts = (starts.0.to_string(), starts.1.to_string());
-        let cmds = cmds.iter().map(|(k, v)| (k.to_string(), v.as_ref().map(|x| x.iter().map(|s| s.to_string()).collect()))).collect();
+        let cmds = cmds
+            .iter()
+            .map(|(k, v)| (
+                k.to_string(),
+                v.as_ref().map(|vs| vs.iter().map(|s| s.to_string()).collect())
+            ))
+            .collect();
 
         Self {
             status,
@@ -76,7 +82,7 @@ impl Prompt {
                         self.goto_end();
                         termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
                         println!("\x1b[0 q\x1b[?2004l");
-                        bail!("end");
+                        bail!("ended prompt with ^D");
                     }
                     b'\x0d' if !paste => {
                         if self.full.trim().is_empty() {
@@ -103,9 +109,7 @@ impl Prompt {
 
                         self.write_full();
                     }
-                    b'\t' if !paste => {
-                        self.complete(true);
-                    },
+                    b'\t' if !paste => self.complete(true),
                     _ if b == b'\n' || b >= 0x20 => out.push(b),
                     _ => {}
                 }
@@ -198,11 +202,15 @@ impl Prompt {
     }
 
     fn cursor_idx(&self) -> usize {
-        self.full.grapheme_indices(true).nth(self.cursor).map(|(i, _)| i).unwrap_or(self.full.len())
+        self.full
+            .grapheme_indices(true)
+            .nth(self.cursor)
+            .map(|(i, _)| i)
+            .unwrap_or(self.full.len())
     }
 
     fn cursor_pos(&self) -> (usize, usize) {
-        let cols = render::size().0;
+        let cols = utils::size().0;
 
         let idx = self.cursor_idx();
         let indent = render::indent(&self.full[..idx], (&self.starts.0, &self.starts.1));
@@ -236,7 +244,10 @@ impl Prompt {
     fn write_full(&mut self) {
         let cs: Vec<(&str, Option<Vec<&str>>)> = self.cmds
             .iter()
-            .map(|(k, v)| (k.as_str(), v.as_ref().map(|x| x.iter().map(|s| s.as_str()).collect())))
+            .map(|(k, v)| (
+                k.as_str(),
+                v.as_ref().map(|vs| vs.iter().map(|s| s.as_str()).collect())
+            ))
             .collect();
         let hl = handler::highlight(&self.full, &cs);
 

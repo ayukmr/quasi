@@ -142,14 +142,14 @@ pub fn req(body: &Body, provider: &mut Prov, tools: &[Tool], renderer: Renderer)
         .with_body(json)
         .send_lazy()?;
 
-    let stat = resp.status_code;
-    if !(200..300).contains(&stat) {
+    let status = resp.status_code;
+    if !(200..300).contains(&status) {
         let mut reader = BufReader::new(resp);
         let mut line = Vec::new();
         reader.read_to_end(&mut line)?;
         let msg = String::from_utf8_lossy(&line);
 
-        bail!("api status {stat}: {msg}");
+        bail!("api status {status}: {msg}");
     }
 
     handle_resp(resp, tools, renderer)
@@ -316,13 +316,13 @@ fn handle_resp(resp: ResponseLazy, tools: &[Tool], renderer: Renderer) -> Result
             Event::ContentBlockStart { content_block } => {
                 finish(false)?;
 
-                let stat = match content_block {
+                let status = match content_block {
                     Content::Text { .. } => "generating",
                     Content::Thinking { .. } | Content::RedactedThinking { .. } => "pondering",
                     Content::ToolUse { ref name, .. } => &format!("drafting {name}"),
                     _ => "futzing",
                 };
-                renderer.set_status(Some(stat));
+                renderer.set_status(Some(status));
 
                 cur = Some(content_block);
                 json_buf.clear();

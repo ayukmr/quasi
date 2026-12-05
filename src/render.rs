@@ -82,7 +82,7 @@ pub fn indent(s: &str, starts: (&str, &str)) -> String {
     let mut iter = chars.iter().peekable();
     let mut out = Vec::new();
 
-    let cols = size().0 - 1;
+    let cols = utils::size().0 - 1;
     let mut cur = String::new();
     let mut fst = true;
 
@@ -110,14 +110,8 @@ pub fn indent(s: &str, starts: (&str, &str)) -> String {
     out.join("\n")
 }
 
-pub fn size() -> (usize, usize) {
-    terminal_size::terminal_size()
-        .map(|(w, h)| (w.0 as usize, h.0 as usize))
-        .unwrap_or((80, 24))
-}
-
 pub fn rows(s: &str) -> usize {
-    let cols = size().0;
+    let cols = utils::size().0;
     s.split("\n").map(|l| ansi_width::ansi_width(l).max(1).div_ceil(cols)).sum()
 }
 
@@ -125,7 +119,7 @@ pub fn thinking(full: &str) -> String {
     let split: Vec<&str> = full.split("\n").collect();
 
     let mut n = 0;
-    let (cols, rows) = size();
+    let (cols, rows) = utils::size();
 
     let i = split
         .iter()

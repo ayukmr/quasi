@@ -1,11 +1,14 @@
 use crate::sse::Content;
 
+use std::os::fd::AsRawFd;
 use std::{env, io};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::Result;
+use nix::libc;
+use nix::pty::Winsize;
 use nix::sys::termios::{self, LocalFlags};
 
 fn home() -> PathBuf {
@@ -57,10 +60,32 @@ pub fn set_echo(on: bool) -> Result<()> {
     } else {
         cfg.local_flags.remove(LocalFlags::ECHO);
     }
-
     termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &cfg)?;
 
     Ok(())
+}
+
+pub fn size() -> (usize, usize) {
+    let mut size = Winsize {
+        ws_row: 0,
+        ws_col: 0,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+
+    let result = unsafe {
+        libc::ioctl(
+            io::stdout().as_raw_fd(),
+            libc::TIOCGWINSZ,
+            &mut size,
+        )
+    };
+
+    if result == 0 && size.ws_col > 0 && size.ws_row > 0 {
+        (size.ws_col as usize, size.ws_row as usize)
+    } else {
+        (80, 24)
+    }
 }
 
 pub fn check(cmd: &str) -> bool {
