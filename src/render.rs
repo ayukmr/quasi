@@ -281,10 +281,17 @@ impl Renderer {
 
             if let Some(status) = &state.status {
                 state.t = (state.t + 1) % 30;
-                state.queue += &format!(
-                    "\r\x1b[2K\x1b[35m{}\x1b[0m {status}...",
+
+                let line = format!(
+                    "\x1b[35m{}\x1b[0m {status}...",
                     if state.t / 15 == 1 { " " } else { "•" },
                 );
+                state.queue += &format!("\r\x1b[2K{line}");
+
+                let up = rows(&line) - 1;
+                if up > 0 {
+                    state.queue += &format!("\x1b[{up}A");
+                }
             }
 
             state.queue.is_empty()
