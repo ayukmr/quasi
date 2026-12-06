@@ -108,9 +108,9 @@ pub trait Provider {
     fn load() -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {
         let file = utils::config_dir().join(format!("{}.json", Self::NAME));
         let json = fs::read_to_string(file)?;
-        let creds = serde_json::from_str(&json)?;
+        let config = serde_json::from_str(&json)?;
 
-        Ok(creds)
+        Ok(config)
     }
 
     fn save(&self) -> Result<()> where Self: Serialize {

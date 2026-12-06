@@ -77,9 +77,9 @@ impl Vercel {
                 if let Err(e) = check {
                     renderer.write_cross(&format!("{e:#}"));
                 } else {
-                    let creds = Self { key: key.to_string() };
-                    let _ = creds.save();
-                    return creds;
+                    let config = Self { key: key.to_string() };
+                    let _ = config.save();
+                    return config;
                 }
             } else {
                 process::exit(2);

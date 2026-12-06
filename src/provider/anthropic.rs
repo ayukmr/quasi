@@ -167,13 +167,13 @@ impl Anthropic {
             let _ = req.respond(Response::empty(404));
         };
 
-        let creds = Self::from_auth_code(&code.unwrap(), &pkce)?;
-        let _ = creds.save();
+        let config = Self::from_auth_code(&code.unwrap(), &pkce)?;
+        let _ = config.save();
 
         renderer.set_status(None);
         renderer.write_check("registered token");
 
-        Ok(creds)
+        Ok(config)
     }
 
     fn refresh(&mut self, renderer: Renderer) -> Result<()> {

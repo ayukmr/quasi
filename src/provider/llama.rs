@@ -108,8 +108,8 @@ impl Llama {
             }
         };
 
-        let creds = Self { api, key };
-        let _ = creds.save();
-        creds
+        let config = Self { api, key };
+        let _ = config.save();
+        config
     }
 }
