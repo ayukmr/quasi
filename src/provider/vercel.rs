@@ -52,14 +52,14 @@ impl Provider for Vercel {
 
 impl Vercel {
     fn prompt(renderer: Renderer) -> Self {
-        let starts = (
+        let prefixes = (
             "vercel token⟩ ",
             "            ┃ ",
         );
 
         loop {
             renderer.flush();
-            if let Ok(s) = prompt::prompt(None, starts, &[]) {
+            if let Ok(s) = prompt::prompt(None, prefixes, &[]) {
                 let key = s.trim();
 
                 let resp = minreq::get("https://ai-gateway.vercel.sh/v1/credits")

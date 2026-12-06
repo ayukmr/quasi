@@ -80,8 +80,8 @@ pub fn prompt(s: &str) -> String {
     indent(s, ("\x1b[35m┃\x1b[0m ", "\x1b[35m┃\x1b[0m "))
 }
 
-pub fn indent(s: &str, starts: (&str, &str)) -> String {
-    let (first, cont) = starts;
+pub fn indent(s: &str, prefixes: (&str, &str)) -> String {
+    let (start, cont) = prefixes;
 
     let chars: Vec<char> = s.chars().collect();
     let mut iter = chars.iter().peekable();
@@ -89,18 +89,18 @@ pub fn indent(s: &str, starts: (&str, &str)) -> String {
 
     let cols = utils::size().0 - 1;
     let mut cur = String::new();
-    let mut fst = true;
+    let mut first = true;
 
     while let Some(c) = iter.peek() {
         let new = format!("{cur}{c}");
-        let start = if fst { first } else { cont };
-        let fits = cols - ansi_width::ansi_width(&new) >= ansi_width::ansi_width(start);
+        let prefix = if first { start } else { cont };
+        let fits = cols - ansi_width::ansi_width(&new) >= ansi_width::ansi_width(prefix);
 
         if c != &&'\n' && fits {
             cur = new;
         } else {
-            out.push(format!("{}{cur}", start));
-            fst = false;
+            out.push(format!("{}{cur}", prefix));
+            first = false;
             cur = String::new();
         }
 
@@ -109,7 +109,7 @@ pub fn indent(s: &str, starts: (&str, &str)) -> String {
         }
     }
     if !cur.is_empty() || chars.last().is_some_and(|c| c == &'\n') {
-        out.push(format!("{}{cur}", if fst { first } else { cont }));
+        out.push(format!("{}{cur}", if first { start } else { cont }));
     }
 
     out.join("\n")

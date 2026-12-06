@@ -7,13 +7,13 @@ use nix::unistd;
 use nix::sys::termios;
 use unicode_segmentation::UnicodeSegmentation;
 
-pub fn prompt(status: Option<&str>, starts: (&str, &str), cmds: &[(&str, Option<Vec<&str>>)]) -> Result<String> {
-    Prompt::new(status, starts, cmds).prompt()
+pub fn prompt(status: Option<&str>, prefixes: (&str, &str), cmds: &[(&str, Option<Vec<&str>>)]) -> Result<String> {
+    Prompt::new(status, prefixes, cmds).prompt()
 }
 
 struct Prompt {
     status: Option<String>,
-    starts: (String, String),
+    prefixes: (String, String),
     cmds: Vec<(String, Option<Vec<String>>)>,
 
     cursor: usize,
@@ -25,9 +25,9 @@ struct Prompt {
 }
 
 impl Prompt {
-    pub fn new(status: Option<&str>, starts: (&str, &str), cmds: &[(&str, Option<Vec<&str>>)]) -> Self {
+    pub fn new(status: Option<&str>, prefixes: (&str, &str), cmds: &[(&str, Option<Vec<&str>>)]) -> Self {
         let status = status.map(|s| s.to_string());
-        let starts = (starts.0.to_string(), starts.1.to_string());
+        let prefixes = (prefixes.0.to_string(), prefixes.1.to_string());
         let cmds = cmds
             .iter()
             .map(|(k, v)| (
@@ -38,7 +38,7 @@ impl Prompt {
 
         Self {
             status,
-            starts,
+            prefixes,
             cmds,
             cursor: 0,
             full: String::new(),
@@ -213,7 +213,7 @@ impl Prompt {
         let cols = utils::size().0;
 
         let idx = self.cursor_idx();
-        let indent = render::indent(&self.full[..idx], (&self.starts.0, &self.starts.1));
+        let indent = render::indent(&self.full[..idx], (&self.prefixes.0, &self.prefixes.1));
 
         let rows = render::rows(&indent);
         let pos = ansi_width::ansi_width(indent.split("\n").last().unwrap()) % cols;
@@ -223,7 +223,7 @@ impl Prompt {
 
     fn move_cursor(&mut self, rows_full: usize) {
         let (pos, rows) = if self.cursor == 0 {
-            (ansi_width::ansi_width(&self.starts.0), 1)
+            (ansi_width::ansi_width(&self.prefixes.0), 1)
         } else {
             self.cursor_pos()
         };
@@ -252,9 +252,9 @@ impl Prompt {
         let hl = handler::highlight(&self.full, &cs);
 
         let indent = if hl.is_empty() {
-            self.starts.0.to_string()
+            self.prefixes.0.to_string()
         } else {
-            render::indent(&hl, (&self.starts.0, &self.starts.1))
+            render::indent(&hl, (&self.prefixes.0, &self.prefixes.1))
         };
         let rows_full = render::rows(&indent);
 
@@ -282,7 +282,7 @@ impl Prompt {
     }
 
     fn goto_end(&mut self) {
-        let old = render::rows(&render::indent(&self.full, (&self.starts.0, &self.starts.1)));
+        let old = render::rows(&render::indent(&self.full, (&self.prefixes.0, &self.prefixes.1)));
         let now = self.cursor_pos().1;
         let down = old - now;
 
