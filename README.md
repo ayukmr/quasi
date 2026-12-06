@@ -43,7 +43,7 @@ Quasi comes with 5 built-in tools:
 Using `/yolo` automatically skips these confirmations.
 
 Quasi can also be extended using Lua tools. These tools should be placed in `~/.config/quasi/tools` with the `.lua` extension.
-Each Lua tool needs to have some fields and parameters. As an example:
+Each Lua tool needs to contain certain fields and parameters. As an example:
 ```lua
 name = 'greet'
 description = 'Greet a user.'

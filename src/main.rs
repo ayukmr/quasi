@@ -1,6 +1,8 @@
-use quasi::{Agent, Renderer, agent, handler, prompt, render, utils};
+use quasi::{handler, prompt, utils};
+use quasi::agent::{self, Agent};
 use quasi::provider::{Prov, Provider};
 use quasi::provider::anthropic::Anthropic;
+use quasi::render::{self, Renderer};
 
 use std::{env, thread};
 use std::sync::atomic::Ordering;

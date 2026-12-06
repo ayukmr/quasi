@@ -1,8 +1,10 @@
+use crate::utils;
 use crate::sse::{Content, FileSource, StrContent};
-use crate::{Renderer, render, utils};
+use crate::render::{self, Renderer};
 
 use std::fs;
-use std::{collections::HashMap, path::PathBuf};
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::process::{Command, Output};
 
 use anyhow::{Context, Result, anyhow, bail};

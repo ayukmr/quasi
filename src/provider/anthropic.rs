@@ -137,13 +137,17 @@ impl Anthropic {
 
             if req.url().starts_with(REDIRECT_PATH) {
                 let url = req.url().to_string();
-                let query = url.split_once('?').unwrap().1;
+                let Some((_, query)) = url.split_once('?') else {
+                    continue;
+                };
 
                 let mut code = None;
                 let mut state = None;
 
                 for pair in query.split('&') {
-                    let (k, v) = pair.split_once('=').unwrap();
+                    let Some((k, v)) = pair.split_once('=') else {
+                        continue;
+                    };
 
                     match k {
                         "code" => code = Some(v.to_string()),

@@ -1,10 +1,11 @@
 use std::fs;
 
+use crate::utils;
 use crate::handler::THINKS;
-use crate::{Renderer, utils};
 use crate::provider::anthropic::Anthropic;
 use crate::provider::vercel::Vercel;
 use crate::provider::llama::Llama;
+use crate::render::Renderer;
 
 use anyhow::{Result, bail};
 use minreq::Request;

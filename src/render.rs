@@ -87,7 +87,7 @@ pub fn indent(s: &str, starts: (&str, &str)) -> String {
     let mut fst = true;
 
     while let Some(c) = iter.peek() {
-        let new = format!("{cur}{}", c);
+        let new = format!("{cur}{c}");
         let start = if fst { first } else { cont };
         let fits = cols - ansi_width::ansi_width(&new) >= ansi_width::ansi_width(start);
 

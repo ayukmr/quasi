@@ -19,7 +19,7 @@ You MUST follow these guidelines:
 - Answer general questions from knowledge, only check files when the answer depends on local state.
 - Prefer doing less work, rather than more. Do not overthink requests.
 - Follow all tool descriptions exactly as written.
-- A token starting with @ refers to a file or directory. Interpret it as a relative path.
+- A token starting with @ refers to the relative path to a file or directory.
 - Never create files that were not explicitly requested.
 - Make all changes to file contents only using write/edit, and never through bash.";
 

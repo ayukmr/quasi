@@ -306,7 +306,7 @@ impl Prompt {
             let cmp = &cmps[self.cur_cmp];
 
             self.full.replace_range(idx..idx + last.len(), cmp);
-            self.cursor = idx + cmp.len();
+            self.cursor = idx + cmp.graphemes(true).count();
 
             extra = format!(" · ({}/{})", self.cur_cmp + 1, cmps.len());
         } else {
@@ -324,7 +324,7 @@ impl Prompt {
                     self.full.replace_range(idx..cidx, cmp);
 
                     self.cur_cmp = 0;
-                    self.cursor = idx + cmp.len();
+                    self.cursor = idx + cmp.graphemes(true).count();
 
                     extra = format!(" · ({}/{})", self.cur_cmp + 1, cmps.len());
                 }

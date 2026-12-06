@@ -1,5 +1,6 @@
+use crate::utils;
+use crate::agent::{self, Agent};
 use crate::provider::Prov;
-use crate::{Agent, agent, utils};
 
 use std::{env, fs};
 use std::sync::atomic::Ordering;
