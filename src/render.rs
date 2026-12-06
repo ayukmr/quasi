@@ -8,6 +8,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use regex::Regex;
 use serde_json::Value;
 
 pub static HAS_GLOW: AtomicBool = AtomicBool::new(false);
@@ -30,9 +31,13 @@ pub fn glow(text: &str) -> String {
         .output()
         .unwrap();
 
+    let trailing = Regex::new(r"(\x1b\[[0-9;]*m| +)$").unwrap();
+
     String::from_utf8_lossy(&output.stdout)
         .lines()
-        .map(|l| l.strip_prefix("  ").unwrap_or(l)).collect::<Vec<_>>()
+        .map(|l| l.strip_prefix("  ").unwrap_or(l))
+        .map(|l| trailing.replace(l, ""))
+        .collect::<Vec<_>>()
         .join("\n")
         .trim()
         .to_string()
