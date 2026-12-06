@@ -89,15 +89,23 @@ fn main() -> Result<()> {
         let status = icons.join(" ");
 
         let line = format!(
-            "{}{}{} \x1b[1m{}\x1b[0m \x1b[2m({})\x1b[0m · \x1b[2m↑\x1b[0m{}/\x1b[2m↟\x1b[0m{}/\x1b[2m⟳\x1b[0m{} \x1b[2m↓\x1b[0m{}",
+            "{}{}{} \x1b[1m{}\x1b[0m \x1b[2m({})\x1b[0m · \x1b[2m↑\x1b[0m{}{}{} \x1b[2m↓\x1b[0m{}",
             if status.is_empty() { String::new() } else { format!("{status} · ") },
             agent.save.as_ref().map_or(String::new(), |n| format!("{n} · ")),
             agent.provider.symbol(),
             agent.provider.models().iter().find(|(_, f)| f == &agent.model).unwrap().0,
             agent.thinking,
-            render::tokens(agent.usage.input_tokens + agent.usage.cache_creation_input_tokens + agent.usage.cache_read_input_tokens),
-            render::tokens(agent.usage.cache_creation_input_tokens),
-            render::tokens(agent.usage.cache_read_input_tokens),
+            render::tokens(agent.usage.input_tokens),
+            if agent.usage.cache_creation_input_tokens > 0 {
+                format!("/\x1b[2m↟\x1b[0m{}", render::tokens(agent.usage.cache_creation_input_tokens))
+            } else {
+                String::new()
+            },
+            if agent.usage.cache_read_input_tokens > 0 {
+                format!("/\x1b[2m⟳\x1b[0m{}", render::tokens(agent.usage.cache_read_input_tokens))
+            } else {
+                String::new()
+            },
             render::tokens(agent.usage.output_tokens),
         );
         let readline = prompt::prompt(Some(&line), ("\x1b[35m┃\x1b[0m ", "\x1b[35m┃\x1b[0m "), &agent.provider.cmds());
