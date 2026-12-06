@@ -4,7 +4,7 @@ use quasi::provider::{Prov, Provider};
 use quasi::provider::anthropic::Anthropic;
 use quasi::render::{self, Renderer};
 
-use std::{env, thread};
+use std::{env, process, thread};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -40,18 +40,34 @@ fn main() -> Result<()> {
                 Err(e) => {
                     renderer.write_cross(&format!("{e}"));
                     renderer.flush();
-                    return Ok(());
+                    process::exit(2);
                 }
             }
         },
         Err(_) => Prov::Anthropic(Anthropic::load()?),
     };
 
-    let mut agent: Agent = if let Some(name) = env::args().nth(1) {
-        Agent::load(provider, renderer.clone(), &name)
+    let mut name = None;
+    let mut incognito = false;
+
+    for arg in env::args().skip(1) {
+        match arg.as_str() {
+            "-i" => incognito = true,
+            _ if name.is_none() => name = Some(arg),
+            _ => {
+                renderer.write_cross(&format!("unexpected argument \"{arg}\""));
+                renderer.flush();
+                process::exit(2);
+            }
+        }
+    }
+
+    let mut agent: Agent = if let Some(nm) = name {
+        Agent::load(provider, renderer.clone(), &nm)
     } else {
         Agent::new(provider, renderer.clone())
     }?;
+    agent.incognito = incognito;
 
     let _ = utils::set_echo(false);
 

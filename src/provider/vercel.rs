@@ -1,6 +1,8 @@
 use crate::{prompt, provider::Provider};
 use crate::render::Renderer;
 
+use std::process;
+
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -78,6 +80,8 @@ impl Vercel {
                     let _ = creds.save();
                     return creds;
                 }
+            } else {
+                process::exit(2);
             }
         }
     }
