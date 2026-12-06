@@ -7,14 +7,20 @@ use nix::unistd;
 use nix::sys::termios;
 use unicode_segmentation::UnicodeSegmentation;
 
-pub fn prompt(status: Option<&str>, prefixes: (&str, &str), cmds: &[(&str, Option<Vec<&str>>)]) -> Result<String> {
-    Prompt::new(status, prefixes, cmds).prompt()
+pub fn prompt(
+    status: Option<&str>,
+    prefixes: (&str, &str),
+    cmds: &[(&str, Option<Vec<&str>>)],
+    allow_empty: bool,
+) -> Result<String> {
+    Prompt::new(status, prefixes, cmds, allow_empty).prompt()
 }
 
 struct Prompt {
     status: Option<String>,
     prefixes: (String, String),
     cmds: Vec<(String, Option<Vec<String>>)>,
+    allow_empty: bool,
 
     cursor: usize,
     full: String,
@@ -25,7 +31,12 @@ struct Prompt {
 }
 
 impl Prompt {
-    pub fn new(status: Option<&str>, prefixes: (&str, &str), cmds: &[(&str, Option<Vec<&str>>)]) -> Self {
+    pub fn new(
+        status: Option<&str>,
+        prefixes: (&str, &str),
+        cmds: &[(&str, Option<Vec<&str>>)],
+        allow_empty: bool,
+    ) -> Self {
         let status = status.map(|s| s.to_string());
         let prefixes = (prefixes.0.to_string(), prefixes.1.to_string());
         let cmds = cmds
@@ -40,6 +51,7 @@ impl Prompt {
             status,
             prefixes,
             cmds,
+            allow_empty,
             cursor: 0,
             full: String::new(),
             old: String::new(),
@@ -85,7 +97,7 @@ impl Prompt {
                         bail!("ended prompt with ^D");
                     }
                     b'\x0d' if !paste => {
-                        if self.full.trim().is_empty() {
+                        if !self.allow_empty && self.full.trim().is_empty() {
                             continue;
                         }
 
@@ -273,8 +285,8 @@ impl Prompt {
 
         self.frame += &format!(
             "{}\r\x1b[J{tail}{}",
-            if up > 0 { format!("\x1b[{up}A") } else { "".to_string() },
-            if let Some(ref s) = self.status { format!("\n\r{s}\x1b[{}A", render::rows(s)) } else { "".to_string() },
+            if up > 0 { format!("\x1b[{up}A") } else { String::new() },
+            if let Some(ref s) = self.status { format!("\n\r{s}\x1b[{}A", render::rows(s)) } else { String::new() },
         );
         self.old = new;
 

@@ -22,6 +22,7 @@ impl Provider for Vercel {
     const MODELS: &[(&str, &str)] = &[
         ("deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017"),
         ("kimi-k3.1-pro", "moonshotai/kimi-k3.1-pro"),
+        ("ergo-1.0", "amazon/ergo-1.0"),
         ("gemini-4-hydrogen", "google/gemini-4-hydrogen"),
     ];
 
@@ -59,7 +60,7 @@ impl Vercel {
 
         loop {
             renderer.flush();
-            if let Ok(s) = prompt::prompt(None, prefixes, &[]) {
+            if let Ok(s) = prompt::prompt(None, prefixes, &[], false) {
                 let key = s.trim();
 
                 let resp = minreq::get("https://ai-gateway.vercel.sh/v1/credits")

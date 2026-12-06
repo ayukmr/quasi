@@ -311,7 +311,7 @@ impl Renderer {
         let cont = format!("\x1b[31m{}┃\x1b[0m ", " ".repeat(ansi_width::ansi_width(name) + 7));
 
         loop {
-            if let Ok(s) = prompt::prompt(None, (first.as_str(), cont.as_str()), &[]) {
+            if let Ok(s) = prompt::prompt(None, (first.as_str(), cont.as_str()), &[], false) {
                 let ans = s.trim();
                 if ans.is_empty() {
                     continue;

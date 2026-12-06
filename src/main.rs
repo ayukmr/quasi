@@ -108,14 +108,10 @@ fn main() -> Result<()> {
             },
             render::tokens(agent.usage.output_tokens),
         );
-        let readline = prompt::prompt(Some(&line), ("\x1b[35m┃\x1b[0m ", "\x1b[35m┃\x1b[0m "), &agent.provider.cmds());
+        let readline = prompt::prompt(Some(&line), ("\x1b[35m┃\x1b[0m ", "\x1b[35m┃\x1b[0m "), &agent.provider.cmds(), false);
 
         match readline {
             Ok(prompt) => {
-                if prompt.trim().is_empty() {
-                    continue;
-                }
-
                 let res = handler::handle(&prompt, &mut agent);
 
                 if let Err(e) = res {
