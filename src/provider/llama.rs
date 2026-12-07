@@ -45,7 +45,7 @@ impl Provider for Llama {
                     });
 
                 if let Err(e) = check {
-                    renderer.write_cross(&format!("{e:#}"));
+                    renderer.write_cross(&format!("checking api failed: {e}"));
                 } else {
                     break api;
                 }
@@ -77,7 +77,7 @@ impl Provider for Llama {
                     });
 
                 if let Err(e) = check {
-                    renderer.write_cross(&format!("{e:#}"));
+                    renderer.write_cross(&format!("checking key failed: {e}"));
                 } else {
                     break Some(key);
                 }

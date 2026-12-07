@@ -139,7 +139,6 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
             if path.extension().is_none_or(|e| e != "lua") {
                 continue;
             }
-            let path_s = path.to_str().unwrap();
 
             let res = (|| -> Result<()> {
                 let lua = Lua::new();
@@ -153,8 +152,9 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
                 }
 
                 let description: String = format!(
-                    "{} (Lua tool from {path_s})",
+                    "{} (Lua tool from {})",
                     globals.get::<String>("description").map_err(lua_err)?,
+                    path.to_str().unwrap(),
                 );
 
                 let params_t: Table = globals.get("params").map_err(lua_err)?;
@@ -205,7 +205,7 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
             })();
 
             if let Err(e) = res {
-                renderer.write_cross(&format!("error loading {path_s}: {e:#}"));
+                renderer.write_cross(&format!("loading {} failed: \"{e}\"", utils::compact_tilde(&path)));
             }
         }
     }

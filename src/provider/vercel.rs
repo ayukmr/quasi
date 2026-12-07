@@ -49,7 +49,7 @@ impl Provider for Vercel {
                     });
 
                 if let Err(e) = check {
-                    renderer.write_cross(&format!("{e:#}"));
+                    renderer.write_cross(&format!("checking key failed: {e}"));
                 } else {
                     let config = Self { key: key.to_string() };
                     let _ = config.save();

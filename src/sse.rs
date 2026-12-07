@@ -146,11 +146,17 @@ pub fn req(body: &Body, provider: &mut Prov, tools: &[Tool], renderer: Renderer)
     let status = resp.status_code;
     if !(200..300).contains(&status) {
         let mut reader = BufReader::new(resp);
+
         let mut line = Vec::new();
         reader.read_to_end(&mut line)?;
         let msg = String::from_utf8_lossy(&line);
 
-        bail!("api status {status}: {msg}");
+        let error = serde_json::from_str::<Value>(&msg)
+            .ok()
+            .and_then(|v| v["error"]["message"].as_str().map(|s| s.to_string()))
+            .unwrap_or_else(|| msg.to_string());
+
+        bail!("api status {status}: \"{error}\"");
     }
 
     handle_resp(resp, tools, renderer)

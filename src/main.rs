@@ -38,7 +38,7 @@ fn main() -> Result<()> {
             match prov {
                 Ok(p) => p,
                 Err(e) => {
-                    renderer.write_cross(&format!("{e}"));
+                    renderer.write_cross(&e.to_string());
                     renderer.flush();
                     process::exit(2);
                 }
@@ -114,7 +114,7 @@ fn main() -> Result<()> {
                 let res = handler::handle(&prompt, &mut agent);
 
                 if let Err(e) = res {
-                    renderer.write_cross(&format!("{e:#}"));
+                    renderer.write_cross(&e.to_string());
                     renderer.set_status(None);
                 }
             }
