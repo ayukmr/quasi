@@ -1,6 +1,6 @@
 <img src="media/logo.png" height="150px">
 
-Tiny Anthropic-format harness.
+Tiny handwritten Anthropic-format harness.
 
 ## Usage
 
