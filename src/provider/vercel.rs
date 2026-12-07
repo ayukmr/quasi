@@ -17,7 +17,7 @@ impl Provider for Vercel {
     const NAME: &str = "vercel";
     const SYMBOL: &str = "\x1b[38;5;252m\x1b[0m";
     const SYSTEM: Option<&str> = None;
-    const DEFAULT: &str = "moonshotai/kimi-k3.1-pro";
+    const DEFAULT: &str = "deepseek/deepseek-v4.1-flash-1017";
     const MINI: &str = "deepseek/deepseek-v4-flash-0731";
     const MODELS: &[(&str, &str)] = &[
         ("deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017"),
