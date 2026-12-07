@@ -60,7 +60,6 @@ impl Prov {
     }
 
     pub fn name(&self) -> &'static str { delegate_const!(self, NAME) }
-    pub fn api(&self) -> &'static str { delegate_const!(self, API) }
     pub fn symbol(&self) -> &'static str { delegate_const!(self, SYMBOL) }
     pub fn system(&self) -> Option<&'static str> { delegate_const!(self, SYSTEM) }
     pub fn default(&self) -> &'static str { delegate_const!(self, DEFAULT) }
@@ -72,6 +71,9 @@ impl Prov {
     }
     pub fn add_headers(&mut self, req: Request) -> Request {
         delegate!(self, add_headers, req)
+    }
+    pub fn api(&self) -> String {
+        delegate!(self, api)
     }
     pub fn provider_options(&self) -> Option<Value> {
         delegate_static!(self, provider_options)
@@ -92,7 +94,6 @@ impl Prov {
 
 pub trait Provider {
     const NAME: &str;
-    const API: &str;
     const SYMBOL: &str;
     const SYSTEM: Option<&str>;
     const DEFAULT: &str;
@@ -102,6 +103,8 @@ pub trait Provider {
     fn get(renderer: Renderer) -> Result<Self> where Self: Sized;
     fn ensure(&mut self, renderer: Renderer) -> Result<()>;
     fn add_headers(&mut self, req: Request) -> Request;
+
+    fn api(&self) -> String;
     fn provider_options() -> Option<Value>;
 
     fn load() -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {

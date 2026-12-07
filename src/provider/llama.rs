@@ -16,13 +16,12 @@ pub struct Llama {
 
 impl Provider for Llama {
     const NAME: &str = "llama";
-    const API: &str = "http://localhost:9931/v1/messages";
     const SYMBOL: &str = "\x1b[38;5;202m\x1b[0m";
     const SYSTEM: Option<&str> = None;
-    const DEFAULT: &str = "ggml-org/LFM3-Omni-2B-GGUF:Q8_0";
-    const MINI: &str = "ggml-org/LFM3-Omni-2B-GGUF:Q8_0";
+    const DEFAULT: &str = "ggml-org/Inkling-2-Mini-GGUF:IQ4_NL";
+    const MINI: &str = "ggml-org/Inkling-2-Mini-GGUF:IQ4_NL";
     const MODELS: &[(&str, &str)] = &[
-        ("lfm3-omni-2b-gguf", "ggml-org/LFM3-Omni-2B-GGUF:Q8_0")
+        ("inkling-2-mini", "ggml-org/Inkling-2-Mini-GGUF:IQ4_NL")
     ];
 
     fn get(renderer: Renderer) -> Result<Self> {
@@ -39,6 +38,10 @@ impl Provider for Llama {
         } else {
             req
         }.with_header("Content-Type", "application/json")
+    }
+
+    fn api(&self) -> String {
+        self.api.clone()
     }
 
     fn provider_options() -> Option<Value> {

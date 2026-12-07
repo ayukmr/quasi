@@ -15,7 +15,6 @@ pub struct Vercel {
 
 impl Provider for Vercel {
     const NAME: &str = "vercel";
-    const API: &str = "https://ai-gateway.vercel.sh/v1/messages";
     const SYMBOL: &str = "\x1b[38;5;252m\x1b[0m";
     const SYSTEM: Option<&str> = None;
     const DEFAULT: &str = "moonshotai/kimi-k3.1-pro";
@@ -39,6 +38,10 @@ impl Provider for Vercel {
         req
             .with_header("Authorization", format!("Bearer {}", self.key))
             .with_header("Content-Type", "application/json")
+    }
+
+    fn api(&self) -> String {
+        "https://ai-gateway.vercel.sh/v1/messages".to_string()
     }
 
     fn provider_options() -> Option<Value> {

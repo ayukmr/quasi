@@ -58,7 +58,6 @@ impl Pkce {
 
 impl Provider for Anthropic {
     const NAME: &str = "anthropic";
-    const API: &str = "https://api.anthropic.com/v1/messages?beta=true";
     const SYMBOL: &str = "\x1b[38;5;173m\x1b[0m";
     const SYSTEM: Option<&str> = Some("You are Claude Code, Anthropic's official CLI for Claude.");
     const DEFAULT: &str = "claude-sonnet-5-5";
@@ -95,6 +94,10 @@ impl Provider for Anthropic {
             .with_header("Content-Type", "application/json")
             .with_header("User-Agent", "claude-cli/2.1.290")
             .with_header("X-App", "cli")
+    }
+
+    fn api(&self) -> String {
+        "https://api.anthropic.com/v1/messages?beta=true".to_string()
     }
 
     fn provider_options() -> Option<Value> {
