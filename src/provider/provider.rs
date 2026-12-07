@@ -108,7 +108,7 @@ pub trait Provider {
     fn provider_options() -> Option<Value>;
 
     fn load() -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {
-        let file = utils::config_dir().join(format!("{}.json", Self::NAME));
+        let file = utils::provider_dir().join(format!("{}.json", Self::NAME));
         let json = fs::read_to_string(file)?;
         let config = serde_json::from_str(&json)?;
 
@@ -118,7 +118,7 @@ pub trait Provider {
     fn save(&self) -> Result<()> where Self: Serialize {
         let json = serde_json::to_string_pretty(self)?;
 
-        let dir = utils::config_dir();
+        let dir = utils::provider_dir();
         fs::create_dir_all(&dir)?;
         fs::write(dir.join(format!("{}.json", Self::NAME)), json)?;
 

@@ -15,7 +15,7 @@ fn home() -> PathBuf {
     PathBuf::from(env::var_os("HOME").unwrap())
 }
 
-pub fn config_dir() -> PathBuf {
+fn config_dir() -> PathBuf {
     let home = home();
     home.join(".config/quasi")
 }
@@ -23,6 +23,10 @@ pub fn config_dir() -> PathBuf {
 pub fn state_dir() -> PathBuf {
     let home = home();
     home.join(".local/state/quasi")
+}
+
+pub fn provider_dir() -> PathBuf {
+    config_dir().join("provider")
 }
 
 pub fn tools_dir() -> PathBuf {
