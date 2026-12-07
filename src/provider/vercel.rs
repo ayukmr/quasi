@@ -4,6 +4,7 @@ use crate::render::Renderer;
 use std::process;
 
 use anyhow::{Result, ensure};
+use minreq::Request;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -34,7 +35,7 @@ impl Provider for Vercel {
         Ok(())
     }
 
-    fn add_headers(&mut self, req: minreq::Request) -> minreq::Request {
+    fn add_headers(&mut self, req: Request) -> Request {
         req
             .with_header("Authorization", format!("Bearer {}", self.key))
             .with_header("Content-Type", "application/json")

@@ -1,7 +1,6 @@
 use std::fs;
 
-use crate::utils;
-use crate::handler::THINKS;
+use crate::{handler, utils};
 use crate::provider::anthropic::Anthropic;
 use crate::provider::vercel::Vercel;
 use crate::provider::llama::Llama;
@@ -82,7 +81,7 @@ impl Prov {
         vec![
             ("/save", None),
             ("/model", Some(self.models().iter().map(|(n, _)| *n).collect::<Vec<_>>())),
-            ("/think", Some(THINKS.to_vec())),
+            ("/think", Some(handler::THINKS.to_vec())),
             ("/provider", Some(vec!["anthropic", "vercel", "llama"])),
             ("/incognito", None),
             ("/yolo", None),

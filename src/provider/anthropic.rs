@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime};
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use minreq::Request;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -86,7 +87,7 @@ impl Provider for Anthropic {
         Ok(())
     }
 
-    fn add_headers(&mut self, req: minreq::Request) -> minreq::Request {
+    fn add_headers(&mut self, req: Request) -> Request {
         req
             .with_header("Authorization", format!("Bearer {}", self.access))
             .with_header("Anthropic-Version", "2023-06-01")

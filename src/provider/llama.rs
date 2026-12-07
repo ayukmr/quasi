@@ -4,6 +4,7 @@ use crate::render::Renderer;
 use std::process;
 
 use anyhow::{Result, ensure};
+use minreq::Request;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -32,7 +33,7 @@ impl Provider for Llama {
         Ok(())
     }
 
-    fn add_headers(&mut self, req: minreq::Request) -> minreq::Request {
+    fn add_headers(&mut self, req: Request) -> Request {
         if let Some(ref ky) = self.key {
             req.with_header("Authorization", format!("Bearer {}", ky))
         } else {
