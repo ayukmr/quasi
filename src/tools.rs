@@ -131,11 +131,14 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
 
     if let Ok(entries) = fs::read_dir(utils::tools_dir()) {
         for entry in entries {
-            let path = entry?.path();
+            let Ok(entry) = entry else {
+                continue;
+            };
+
+            let path = entry.path();
             if path.extension().is_none_or(|e| e != "lua") {
                 continue;
             }
-
             let path_s = path.to_str().unwrap();
 
             let res = (|| -> Result<()> {

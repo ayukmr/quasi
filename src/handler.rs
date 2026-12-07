@@ -38,9 +38,9 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
         match Prov::from_str(prov, agent.renderer.clone()) {
             Ok(p) => {
                 agent.swap_provider(p);
-                agent.renderer.write_check(&format!("provider changed to {prov}"));
+                agent.renderer.write_check(&format!("provider swapped to {prov}"));
             }
-            Err(e) => agent.renderer.write_cross(&format!("{e}")),
+            Err(e) => agent.renderer.write_cross(&format!("swapping failed: {e}")),
         }
     } else if prompt == "/incognito" {
         agent.incognito = !agent.incognito;
@@ -59,6 +59,14 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
     } else if prompt == "/reload" {
         agent.reload()?;
         agent.renderer.write_check("reloaded tools");
+    } else if prompt == "/reauth" {
+        match agent.provider.setup(agent.renderer.clone()) {
+            Ok(p) => {
+                agent.provider = p;
+                agent.renderer.write_check(&format!("reauthed {}", agent.provider.name()));
+            }
+            Err(e) => agent.renderer.write_cross(&format!("reauthing failed: {e}")),
+        }
     } else {
         agent.prompt(prompt)?;
         if !agent.incognito && (agent.save.is_some() || !agent::INTERRUPTED.load(Ordering::SeqCst)) {

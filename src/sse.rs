@@ -1,6 +1,6 @@
 use crate::agent;
 use crate::provider::Prov;
-use crate::render::{self, Renderer};
+use crate::render::{self, Renderer, StatusGuard};
 use crate::tools::Tool;
 
 use std::collections::HashMap;
@@ -134,6 +134,7 @@ pub struct FileSource {
 pub fn req(body: &Body, provider: &mut Prov, tools: &[Tool], renderer: Renderer) -> Result<Response> {
     provider.ensure(renderer.clone())?;
 
+    let _guard = StatusGuard::new(renderer.clone());
     renderer.set_status(Some("contacting"));
 
     let json = serde_json::to_string(body)?;

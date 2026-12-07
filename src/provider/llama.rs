@@ -24,33 +24,7 @@ impl Provider for Llama {
         ("inkling-2-mini", "ggml-org/Inkling-2-Mini-GGUF:IQ4_NL")
     ];
 
-    fn get(renderer: Renderer) -> Result<Self> {
-        Self::load().or_else(|_| Ok(Self::prompt(renderer)))
-    }
-
-    fn ensure(&mut self, _renderer: Renderer) -> Result<()> {
-        Ok(())
-    }
-
-    fn add_headers(&mut self, req: Request) -> Request {
-        if let Some(ref ky) = self.key {
-            req.with_header("Authorization", format!("Bearer {}", ky))
-        } else {
-            req
-        }.with_header("Content-Type", "application/json")
-    }
-
-    fn api(&self) -> String {
-        self.api.clone()
-    }
-
-    fn provider_options() -> Option<Value> {
-        None
-    }
-}
-
-impl Llama {
-    fn prompt(renderer: Renderer) -> Self {
+    fn setup(renderer: Renderer) -> Result<Self> {
         let prefixes_api = (
             "api url⟩ ",
             "       ┃ ",
@@ -114,6 +88,26 @@ impl Llama {
 
         let config = Self { api, key };
         let _ = config.save();
-        config
+        Ok(config)
+    }
+
+    fn ensure(&mut self, _renderer: Renderer) -> Result<()> {
+        Ok(())
+    }
+
+    fn add_headers(&mut self, req: Request) -> Request {
+        if let Some(ref key) = self.key {
+            req.with_header("Authorization", format!("Bearer {}", key))
+        } else {
+            req
+        }.with_header("Content-Type", "application/json")
+    }
+
+    fn api(&self) -> String {
+        self.api.clone()
+    }
+
+    fn provider_options() -> Option<Value> {
+        None
     }
 }

@@ -1,7 +1,9 @@
+use crate::agent;
 use crate::provider::Provider;
-use crate::render::Renderer;
+use crate::render::{Renderer, StatusGuard};
 
 use std::process::Command;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
@@ -69,8 +71,8 @@ impl Provider for Anthropic {
         ("fable-5-2", "claude-fable-5-2"),
     ];
 
-    fn get(renderer: Renderer) -> Result<Self> {
-        Self::load().or_else(|_| Self::from_login(renderer.clone()))
+    fn setup(renderer: Renderer) -> Result<Self> {
+        Self::from_login(renderer)
     }
 
     fn ensure(&mut self, renderer: Renderer) -> Result<()> {
@@ -132,12 +134,24 @@ impl Anthropic {
         let auth_url = format!("{AUTHORIZE_URL}?{query}");
 
         renderer.write_line(&format!("opening browser, or go to {auth_url}"));
+        let _guard = StatusGuard::new(renderer.clone());
         renderer.set_status(Some("waiting on auth"));
 
         let _ = Command::new("open").arg(&auth_url).status();
 
         let code = loop {
-            let req = server.recv_timeout(Duration::from_secs(120))?.context("timed out waiting for callback")?;
+            let mut req = None;
+            for _ in 0..120 {
+                if agent::INTERRUPTED.load(Ordering::SeqCst) {
+                    bail!("callback interrupted");
+                }
+                if let Ok(r) = server.recv_timeout(Duration::from_secs(1)) {
+                    req = r;
+                }
+            }
+            let Some(req) = req else {
+                bail!("timed out waiting for callback");
+            };
 
             if req.url().starts_with(REDIRECT_PATH) {
                 let url = req.url().to_string();
@@ -163,7 +177,7 @@ impl Anthropic {
                 if code.is_none() || state != Some(pkce.state.clone()) {
                     bail!("query params mismatch");
                 }
-                req.respond(Response::from_string("registered with quasi ✓"))?;
+                let _ = req.respond(Response::from_string("registered with quasi ✓"));
 
                 break code;
             }
@@ -174,13 +188,13 @@ impl Anthropic {
         let config = Self::from_auth_code(&code.unwrap(), &pkce)?;
         let _ = config.save();
 
-        renderer.set_status(None);
         renderer.write_check("registered token");
 
         Ok(config)
     }
 
     fn refresh(&mut self, renderer: Renderer) -> Result<()> {
+        let _guard = StatusGuard::new(renderer.clone());
         renderer.set_status(Some("refreshing token"));
 
         let body = json!({
@@ -198,7 +212,6 @@ impl Anthropic {
         let json = resp.as_str()?;
         *self = Self::from_api(json)?;
 
-        renderer.set_status(None);
         renderer.write_check("refreshed token");
 
         Ok(())

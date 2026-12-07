@@ -47,6 +47,16 @@ macro_rules! delegate_const {
     };
 }
 
+macro_rules! delegate_static_wrap {
+    ($self:ident, $f:ident $(, $arg:ident)*) => {
+        match $self {
+            Prov::Anthropic(_) => Anthropic::$f($($arg),*).map(|p| Prov::Anthropic(p)),
+            Prov::Vercel(_) => Vercel::$f($($arg),*).map(|p| Prov::Vercel(p)),
+            Prov::Llama(_) => Llama::$f($($arg),*).map(|p| Prov::Llama(p)),
+        }
+    };
+}
+
 impl Prov {
     pub fn from_str(s: &str, renderer: Renderer) -> Result<Self> {
         let prov = match s {
@@ -66,6 +76,9 @@ impl Prov {
     pub fn mini(&self) -> &'static str { delegate_const!(self, MINI) }
     pub fn models(&self) -> &'static [(&'static str, &'static str)] { delegate_const!(self, MODELS) }
 
+    pub fn setup(&mut self, renderer: Renderer) -> Result<Self> {
+        delegate_static_wrap!(self, setup, renderer)
+    }
     pub fn ensure(&mut self, renderer: Renderer) -> Result<()> {
         delegate!(self, ensure, renderer)
     }
@@ -88,6 +101,7 @@ impl Prov {
             ("/incognito", None),
             ("/yolo", None),
             ("/reload", None),
+            ("/reauth", None),
         ]
     }
 }
@@ -100,7 +114,11 @@ pub trait Provider {
     const MINI: &str;
     const MODELS: &[(&str, &str)];
 
-    fn get(renderer: Renderer) -> Result<Self> where Self: Sized;
+    fn get(renderer: Renderer) -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {
+        Self::load().or_else(|_| Self::setup(renderer))
+    }
+
+    fn setup(renderer: Renderer) -> Result<Self> where Self: Sized;
     fn ensure(&mut self, renderer: Renderer) -> Result<()>;
     fn add_headers(&mut self, req: Request) -> Request;
 

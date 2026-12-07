@@ -26,37 +26,7 @@ impl Provider for Vercel {
         ("gemini-4-hydrogen", "google/gemini-4-hydrogen"),
     ];
 
-    fn get(renderer: Renderer) -> Result<Self> {
-        Self::load().or_else(|_| Ok(Self::prompt(renderer)))
-    }
-
-    fn ensure(&mut self, _renderer: Renderer) -> Result<()> {
-        Ok(())
-    }
-
-    fn add_headers(&mut self, req: Request) -> Request {
-        req
-            .with_header("Authorization", format!("Bearer {}", self.key))
-            .with_header("Content-Type", "application/json")
-    }
-
-    fn api(&self) -> String {
-        "https://ai-gateway.vercel.sh/v1/messages".to_string()
-    }
-
-    fn provider_options() -> Option<Value> {
-        Some(json!({
-            "gateway": {
-                "zeroDataRetention": true,
-                "sort": "cost",
-                "caching": "auto",
-            },
-        }))
-    }
-}
-
-impl Vercel {
-    fn prompt(renderer: Renderer) -> Self {
+    fn setup(renderer: Renderer) -> Result<Self> {
         let prefixes = (
             "vercel token⟩ ",
             "            ┃ ",
@@ -83,11 +53,35 @@ impl Vercel {
                 } else {
                     let config = Self { key: key.to_string() };
                     let _ = config.save();
-                    return config;
+                    return Ok(config);
                 }
             } else {
                 process::exit(2);
             }
         }
+    }
+
+    fn ensure(&mut self, _renderer: Renderer) -> Result<()> {
+        Ok(())
+    }
+
+    fn add_headers(&mut self, req: Request) -> Request {
+        req
+            .with_header("Authorization", format!("Bearer {}", self.key))
+            .with_header("Content-Type", "application/json")
+    }
+
+    fn api(&self) -> String {
+        "https://ai-gateway.vercel.sh/v1/messages".to_string()
+    }
+
+    fn provider_options() -> Option<Value> {
+        Some(json!({
+            "gateway": {
+                "zeroDataRetention": true,
+                "sort": "cost",
+                "caching": "auto",
+            },
+        }))
     }
 }

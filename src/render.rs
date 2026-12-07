@@ -305,7 +305,7 @@ impl Renderer {
         self.flush();
         let _guard = self.state();
 
-        let _ = utils::flush_input();
+        utils::flush_input();
 
         let first = format!("\x1b[31mallow {name}?⟩\x1b[0m ");
         let cont = format!("\x1b[31m{}┃\x1b[0m ", " ".repeat(ansi_width::ansi_width(name) + 7));
@@ -336,5 +336,21 @@ impl Renderer {
 
         state.queue += "\n";
         state.last.clear();
+    }
+}
+
+pub struct StatusGuard {
+    renderer: Renderer,
+}
+
+impl StatusGuard {
+    pub fn new(renderer: Renderer) -> Self {
+        Self { renderer }
+    }
+}
+
+impl Drop for StatusGuard {
+    fn drop(&mut self) {
+        self.renderer.set_status(None);
     }
 }

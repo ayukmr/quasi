@@ -1,6 +1,6 @@
 use crate::{handler, render, utils};
 use crate::provider::Prov;
-use crate::render::{Decision, Renderer};
+use crate::render::{Decision, Renderer, StatusGuard};
 use crate::sse::{self, Body, Content, Message, StrContent, OutputConfig, Role, StopReason, Thinking, Usage};
 use crate::tools::{self, Tool};
 
@@ -294,6 +294,8 @@ impl Agent {
                 self.rewind();
                 return Ok(());
             }
+
+            let _guard = StatusGuard::new(self.renderer.clone());
             self.renderer.set_status(Some("calling tools"));
 
             let mut tool_res = vec![];
@@ -308,9 +310,9 @@ impl Agent {
                 if let Content::ToolUse { id, name, input } = c {
                     let tool = self.tools.iter().find(|t| &t.name == name);
 
-                    let (content, is_error) = if let Some(t) = tool {
+                    let (content, is_error) = if let Some(tool) = tool {
                         let decision =
-                            if confirm_all || !t.dangerous || self.yolo {
+                            if confirm_all || !tool.dangerous || self.yolo {
                                 Decision::Confirm
                             } else {
                                 self.renderer.decision(name)
@@ -323,9 +325,9 @@ impl Agent {
                         if let Decision::Deny(reason) = decision {
                             (utils::text(format!("error: tool denied by user for reason \"{reason}\"")), true)
                         } else {
-                            self.renderer.set_status(Some(&format!("calling {}", t.name)));
+                            self.renderer.set_status(Some(&format!("calling {}", tool.name)));
 
-                            let resp = (t.call)(input.clone());
+                            let resp = (tool.call)(input.clone());
                             let is_err = resp.is_err();
 
                             (resp.unwrap_or_else(|e| utils::text(format!("error: {}", e))), is_err)
@@ -345,7 +347,6 @@ impl Agent {
                 }
             }
 
-            self.renderer.set_status(None);
             self.messages.push(Message { role: Role::User, content: tool_res });
         }
     }

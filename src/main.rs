@@ -62,8 +62,8 @@ fn main() -> Result<()> {
         }
     }
 
-    let mut agent: Agent = if let Some(nm) = name {
-        Agent::load(provider, renderer.clone(), &nm)
+    let mut agent: Agent = if let Some(name) = name {
+        Agent::load(provider, renderer.clone(), &name)
     } else {
         Agent::new(provider, renderer.clone())
     }?;
@@ -73,8 +73,7 @@ fn main() -> Result<()> {
 
     loop {
         renderer.reset();
-
-        let _ = utils::flush_input();
+        utils::flush_input();
 
         let mut icons = Vec::new();
         if agent::INTERRUPTED.load(Ordering::SeqCst) {
@@ -115,15 +114,15 @@ fn main() -> Result<()> {
                 let res = handler::handle(&prompt, &mut agent);
 
                 if let Err(e) = res {
-                    renderer.set_status(None);
                     renderer.write_cross(&format!("{e:#}"));
+                    renderer.set_status(None);
                 }
             }
             _ => break,
         }
     }
 
-    let _ = utils::set_echo(true);
+    utils::set_echo(true);
     println!();
 
     Ok(())

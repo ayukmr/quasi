@@ -6,7 +6,6 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use anyhow::Result;
 use nix::libc;
 use nix::pty::Winsize;
 use nix::sys::termios::{self, LocalFlags};
@@ -57,16 +56,16 @@ pub fn compact_tilde(p: &Path) -> String {
     }.to_string_lossy().to_string()
 }
 
-pub fn set_echo(on: bool) -> Result<()> {
-    let mut cfg = termios::tcgetattr(io::stdin())?;
+pub fn set_echo(on: bool) {
+    let Ok(mut cfg) = termios::tcgetattr(io::stdin()) else {
+        return;
+    };
     if on {
         cfg.local_flags.insert(LocalFlags::ECHO);
     } else {
         cfg.local_flags.remove(LocalFlags::ECHO);
     }
-    termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &cfg)?;
-
-    Ok(())
+    let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &cfg);
 }
 
 pub fn size() -> (usize, usize) {
@@ -102,9 +101,8 @@ pub fn check(cmd: &str) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-pub fn flush_input() -> Result<()> {
-    termios::tcflush(io::stdin(), termios::FlushArg::TCIFLUSH)?;
-    Ok(())
+pub fn flush_input() {
+    let _ = termios::tcflush(io::stdin(), termios::FlushArg::TCIFLUSH);
 }
 
 pub fn text(s: String) -> Vec<Content> {

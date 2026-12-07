@@ -92,7 +92,7 @@ impl Prompt {
                     b'\x1b' => esc = Some("\x1b".to_string()),
                     b'\x04' if !paste => {
                         self.goto_end();
-                        termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
+                        let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig);
                         println!("\x1b[0 q\x1b[?2004l");
                         bail!("ended prompt with ^D");
                     }
@@ -102,7 +102,7 @@ impl Prompt {
                         }
 
                         self.goto_end();
-                        termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig)?;
+                        let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig);
                         println!("\x1b[0 q\x1b[?2004l\n\r\x1b[J\x1b[A");
 
                         return Ok(self.full.clone());
@@ -133,8 +133,8 @@ impl Prompt {
                 if !out.is_empty() {
                     match str::from_utf8(&out) {
                         Ok(s) => {
-                            if let Some(ref mut e) = esc {
-                                *e += s;
+                            if let Some(ref mut esc) = esc {
+                                *esc += s;
                             } else {
                                 if !paste {
                                     self.goto_end();
