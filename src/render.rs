@@ -94,7 +94,7 @@ pub fn indent(s: &str, prefixes: (&str, &str)) -> String {
     while let Some(c) = iter.peek() {
         let new = format!("{cur}{c}");
         let prefix = if first { start } else { cont };
-        let fits = cols - ansi_width::ansi_width(&new) >= ansi_width::ansi_width(prefix);
+        let fits = cols as isize - ansi_width::ansi_width(&new) as isize >= ansi_width::ansi_width(prefix) as isize;
 
         if c != &&'\n' && fits {
             cur = new;
@@ -121,25 +121,15 @@ pub fn rows(s: &str) -> usize {
 }
 
 pub fn thinking(full: &str) -> String {
-    let split: Vec<&str> = full.split("\n").collect();
+    let wrapped = indent(full, ("", ""));
+    let lines: Vec<&str> = wrapped.split("\n").collect();
 
-    let mut n = 0;
-    let (cols, rows) = utils::size();
-
-    let i = split
-        .iter()
-        .rposition(|l| {
-            n += ansi_width::ansi_width(l).max(1).div_ceil(cols);
-            n > rows / 3
-        })
-        .unwrap_or(0);
-
-    let mut shown = split[i..]
+    let mut shown = lines[lines.len().saturating_sub(utils::size().1 / 3)..]
         .iter()
         .map(|l| if l.trim().is_empty() { String::new() } else { format!("\x1b[2m{l}\x1b[0m") })
         .collect::<Vec<_>>();
 
-    let hidden = split.len() - shown.len();
+    let hidden = lines.len() - shown.len();
     if hidden > 0 {
         shown.insert(0, format!(
             "\x1b[1;2m• {} more line{}...\x1b[0m",
