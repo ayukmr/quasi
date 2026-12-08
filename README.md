@@ -13,20 +13,21 @@ Once set up with a provider, send messages or call commands:
 * `/provider <name>` - Switch between providers in the current session.
 * `/incognito` - Toggle automatic session saving.
 * `/yolo` - Skip confirmation prompts for dangerous tools.
-* `/reload` - Reload custom Lua tools in `~/.config/quasi/tools`.
+* `/reload` - Reload custom Lua tools.
+* `/reauth` - Reauthenticate the current provider.
 
 ## Sessions
 
 Sessions are automatically saved using a per-provider alternate `MINI` model, which creates a slug out of the first user message.
 This behavior can be prevented by using `/incognito` to start a private chat, or by manually calling `/save` with a name.
-Sessions are saved in `~/.local/state/quasi` and can be resumed using `qsi <name>`.
+Sessions can be resumed using `qsi -c` (last session) or `qsi <name>` (specific session).
 
 ## Providers
 
 Quasi currently works with three providers:
 * `anthropic`: Anthropic API using OAuth.
 * `vercel`: Vercel AI Gateway API using a key.
-* `llama`: Local llama.cpp server without authentication.
+* `llama`: Local llama.cpp server with optional authentication.
 
 A provider can be chosen by setting `QUASI_PROVIDER` or using `/provider`.
 
@@ -42,7 +43,7 @@ Quasi comes with 5 built-in tools:
 `write`, `edit`, and `bash_unsafe` are all marked *dangerous*, which prompts to allow them to run or give a denial reason.
 Using `/yolo` automatically skips these confirmations.
 
-Quasi can also be extended using Lua tools. These tools should be placed in `~/.config/quasi/tools` with the `.lua` extension.
+Quasi can also be extended using Lua tools. These tools are placed in `~/.config/quasi/tools` with the `.lua` extension.
 Each Lua tool needs to contain certain fields and parameters. As an example:
 ```lua
 name = 'greet'
@@ -83,8 +84,4 @@ The `render` function will continually be called as the tool arguments stream in
 
 ## Configuration
 
-Quasi uses `~/.config/quasi` for credential files, `~/.config/quasi/tools` for Lua tools, and `~/.local/state/quasi` for sessions.
-
-Some providers have specific setup methods:
-* `anthropic`: Opens the browser to authenticate using a Claude account.
-* `vercel`: Prompts to paste an AI Gateway key.
+Quasi uses `~/.config/quasi/provider` for provider configs, `~/.config/quasi/tools` for Lua tools, and `~/.local/state/quasi` for sessions.
