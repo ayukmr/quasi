@@ -174,9 +174,9 @@ impl Anthropic {
                     }
                 }
 
-                if code.is_none() || state != Some(pkce.state.clone()) {
+                let Some(code) = code.filter(|_| state == Some(pkce.state.clone())) else {
                     bail!("query params mismatch");
-                }
+                };
                 let _ = req.respond(Response::from_string("registered with quasi ✓"));
 
                 break code;
@@ -185,7 +185,7 @@ impl Anthropic {
             let _ = req.respond(Response::empty(404));
         };
 
-        let config = Self::from_auth_code(&code.unwrap(), &pkce)?;
+        let config = Self::from_auth_code(&code, &pkce)?;
         let _ = config.save();
 
         renderer.write_check("registered token");

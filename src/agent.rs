@@ -76,7 +76,7 @@ impl Agent {
 
         let tools = tools::tools(renderer.clone())?;
 
-        let mut out = String::new();
+        let mut out = Vec::new();
         for msg in save.messages.iter().rev() {
             for cont in msg.content.iter().rev() {
                 match cont {
@@ -84,32 +84,32 @@ impl Agent {
                         match msg.role {
                             Role::User => {
                                 let hl = handler::highlight(text, &provider.cmds());
-                                out.insert_str(0, &format!("\n{}\n", render::prompt(&hl)));
+                                out.push(format!("\n{}\n", render::prompt(&hl)));
                             }
                             Role::Assistant => {
-                                out.insert_str(0, &format!("{}\n", render::glow(text)));
+                                out.push(format!("{}\n", render::glow(text)));
                             }
                             _ => {}
                         }
                     }
                     Content::Thinking { thinking, .. } if !thinking.trim().is_empty() => {
-                        out.insert_str(0, &format!("{}\n", render::thinking(thinking)));
+                        out.push(format!("{}\n", render::thinking(thinking)));
                     }
                     Content::ToolUse { name, input, .. } => {
                         let tool = tools.iter().find(|t| &t.name == name);
-                        out.insert_str(0, &format!("{}\n", render::tool(name, tool, input).0));
+                        out.push(format!("{}\n", render::tool(name, tool, input).0));
                     }
                     _ => {}
                 }
             }
 
-            if out.lines().count() > 100 {
-                out.insert_str(0, "\x1b[1m[cut off at 100 lines...]\x1b[0m\n");
+            if out.iter().map(|s| s.lines().count()).sum::<usize>() > 500 {
+                out.push("\x1b[1m[cut off at 500 lines...]\x1b[0m\n".to_string());
                 break;
             }
         }
 
-        print!("{out}");
+        print!("{}", out.iter().rev().map(|s| s.as_str()).collect::<String>());
 
         let model = if provider.models().iter().any(|(_, f)| f == &save.model) {
             save.model

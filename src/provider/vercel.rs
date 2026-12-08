@@ -1,9 +1,7 @@
 use crate::{prompt, provider::Provider};
 use crate::render::Renderer;
 
-use std::process;
-
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use minreq::Request;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -22,6 +20,7 @@ impl Provider for Vercel {
     const MODELS: &[(&str, &str)] = &[
         ("deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017"),
         ("kimi-k3.1-pro", "moonshotai/kimi-k3.1-pro"),
+        ("qwen4-max", "alibaba/qwen4-max"),
         ("ergo-1.0", "amazon/ergo-1.0"),
         ("gemini-4-hydrogen", "google/gemini-4-hydrogen"),
     ];
@@ -34,29 +33,30 @@ impl Provider for Vercel {
 
         loop {
             renderer.flush();
-            if let Ok(s) = prompt::prompt(None, prefixes, &[], false) {
-                let key = s.trim();
+            match prompt::prompt(None, prefixes, &[], false) {
+                Ok(s) => {
+                    let key = s.trim();
 
-                let resp = minreq::get("https://ai-gateway.vercel.sh/v1/credits")
-                    .with_header("Authorization", format!("Bearer {key}"))
-                    .send();
+                    let resp = minreq::get("https://ai-gateway.vercel.sh/v1/credits")
+                        .with_header("Authorization", format!("Bearer {key}"))
+                        .send();
 
-                let check = resp
-                    .map_err(anyhow::Error::from)
-                    .and_then(|r| {
-                        ensure!(r.status_code == 200, "non-200 status code");
-                        Ok(())
-                    });
+                    let check = resp
+                        .map_err(anyhow::Error::from)
+                        .and_then(|r| {
+                            ensure!(r.status_code == 200, "non-200 status code");
+                            Ok(())
+                        });
 
-                if let Err(e) = check {
-                    renderer.write_cross(&format!("checking key failed: {e}"));
-                } else {
-                    let config = Self { key: key.to_string() };
-                    let _ = config.save();
-                    return Ok(config);
+                    if let Err(e) = check {
+                        renderer.write_cross(&format!("checking key failed: {e}"));
+                    } else {
+                        let config = Self { key: key.to_string() };
+                        let _ = config.save();
+                        return Ok(config);
+                    }
                 }
-            } else {
-                process::exit(2);
+                Err(e) => bail!("{e}"),
             }
         }
     }

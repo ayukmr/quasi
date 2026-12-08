@@ -94,7 +94,7 @@ impl Prompt {
                         self.goto_end();
                         let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig);
                         println!("\x1b[0 q\x1b[?2004l");
-                        bail!("ended prompt with ^D");
+                        bail!("prompt cancelled by ^D");
                     }
                     b'\x0d' if !paste => {
                         if !self.allow_empty && self.full.trim().is_empty() {

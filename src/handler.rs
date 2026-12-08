@@ -80,7 +80,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
 pub fn complete(line: &str, pos: usize, cmds: &[(&str, Option<Vec<&str>>)]) -> Option<(usize, Vec<String>)> {
     let up_to = &line[..pos];
 
-    let brk = Regex::new(r"[^\w@/]").unwrap();
+    let brk = Regex::new(r"[^\w\-_.@~/]").unwrap();
     let start = brk.find_iter(up_to).last().map_or(0, |m| m.end());
 
     let cur = &line[start..pos];
@@ -153,7 +153,7 @@ pub fn highlight(full: &str, cmds: &[(&str, Option<Vec<&str>>)]) -> String {
         .join("|");
 
     let mut hl = full.to_string();
-    hl = Regex::new(r"(^|[^\w@/])(@[^\s]+)").unwrap().replace_all(&hl, "$1\x1b[36m$2\x1b[0m").to_string();
+    hl = Regex::new(r"(^|[^\w@/])(@[\w\-_.@~/]+)").unwrap().replace_all(&hl, "$1\x1b[36m$2\x1b[0m").to_string();
     hl = Regex::new(&format!(r"^({cmds_or})")).unwrap().replace_all(&hl, "\x1b[33m$0\x1b[0m").to_string();
     hl
 }

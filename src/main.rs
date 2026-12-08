@@ -4,7 +4,7 @@ use quasi::provider::{Prov, Provider};
 use quasi::provider::anthropic::Anthropic;
 use quasi::render::{self, Renderer};
 
-use std::{env, process, thread};
+use std::{env, fs, process, thread};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -53,6 +53,45 @@ fn main() -> Result<()> {
     for arg in env::args().skip(1) {
         match arg.as_str() {
             "-i" => incognito = true,
+            "-c" if name.is_none() => {
+                let session = fs::read_dir(utils::state_dir())
+                    .ok()
+                    .and_then(|entries| {
+                        entries
+                            .filter_map(|entry| {
+                                entry
+                                    .as_ref()
+                                    .ok()
+                                    .and_then(|e| {
+                                        let name = e
+                                            .file_name()
+                                            .to_string_lossy()
+                                            .strip_suffix(".json")
+                                            .map(|n| n.to_owned());
+
+                                        let time = e
+                                            .metadata()
+                                            .and_then(|m| m.modified())
+                                            .map(|m| m.elapsed().unwrap_or_default().as_secs())
+                                            .ok();
+
+                                        match (name, time) {
+                                            (Some(n), Some(t)) => Some((n, t)),
+                                            _ => None,
+                                        }
+                                    })
+                            })
+                            .min_by_key(|(_, elapsed)| *elapsed)
+                            .map(|(name, _)| name)
+                    })
+                    .unwrap_or_else(|| {
+                        renderer.write_cross(&format!("could not read state dir"));
+                        renderer.flush();
+                        process::exit(2);
+                    });
+
+                name = Some(session);
+            }
             _ if name.is_none() => name = Some(arg),
             _ => {
                 renderer.write_cross(&format!("unexpected argument \"{arg}\""));

@@ -1,9 +1,7 @@
 use crate::{prompt, provider::Provider};
 use crate::render::Renderer;
 
-use std::process;
-
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use minreq::Request;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -33,24 +31,25 @@ impl Provider for Llama {
         let api = loop {
             renderer.flush();
 
-            if let Ok(s) = prompt::prompt(None, prefixes_api, &[], false) {
-                let api = s.trim().trim_end_matches('/').to_string();
+            match prompt::prompt(None, prefixes_api, &[], false) {
+                Ok(s) => {
+                    let api = s.trim().trim_end_matches('/').to_string();
 
-                let resp = minreq::get(format!("{api}/health")).send();
-                let check = resp
-                    .map_err(anyhow::Error::from)
-                    .and_then(|r| {
-                        ensure!(r.status_code == 200, "non-200 status code");
-                        Ok(())
-                    });
+                    let resp = minreq::get(format!("{api}/health")).send();
+                    let check = resp
+                        .map_err(anyhow::Error::from)
+                        .and_then(|r| {
+                            ensure!(r.status_code == 200, "non-200 status code");
+                            Ok(())
+                        });
 
-                if let Err(e) = check {
-                    renderer.write_cross(&format!("checking api failed: {e}"));
-                } else {
-                    break api;
+                    if let Err(e) = check {
+                        renderer.write_cross(&format!("checking api failed: {e}"));
+                    } else {
+                        break api;
+                    }
                 }
-            } else {
-                process::exit(2);
+                Err(e) => bail!("{e}"),
             }
         };
 
