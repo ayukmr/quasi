@@ -12,13 +12,14 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use infer::MatcherType;
 use mlua::{Function, Lua, LuaSerdeExt, Table};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 pub struct Tool {
     pub name: String,
     pub description: String,
     pub params: Vec<(String, String, String)>,
     pub required: Vec<String>,
+    pub strict: bool,
     pub dangerous: bool,
     pub call: Box<dyn Fn(HashMap<String, Value>) -> Result<Vec<Content>>>,
     pub render: Box<dyn Fn(HashMap<String, Value>) -> Result<String>>,
@@ -39,6 +40,7 @@ impl Tool {
             description: description.to_string(),
             params: params.iter().map(|p| (p.0.to_string(), p.1.to_string(), p.2.to_string())).collect(),
             required: required.iter().map(|r| r.to_string()).collect(),
+            strict: true,
             dangerous,
             call,
             render,
@@ -46,18 +48,44 @@ impl Tool {
     }
 
     pub fn to_json(&self) -> Value {
-        json!({
+        let props = self.params.iter()
+            .map(|(name, ty, desc)| {
+                let schema = json!({ "type": ty, "description": desc });
+
+                let v = if !self.strict || self.required.iter().any(|n| n == name) {
+                    schema
+                } else {
+                    json!({ "anyOf": [schema, { "type": "null" }] })
+                };
+
+                (name.to_string(), v)
+            })
+            .collect::<Map<String, Value>>();
+
+        let required: Vec<&String> = if self.strict {
+            props.keys().collect()
+        } else {
+            self.required.iter().collect()
+        };
+
+        let mut schema = json!({
+            "type": "object",
+            "properties": props,
+            "required": required,
+        });
+        let mut tool = json!({
             "name": self.name,
             "description": self.description,
             "eager_input_streaming": true,
-            "input_schema": {
-                "type": "object",
-                "properties": self.params.iter()
-                    .map(|(k, t, d)| (k, json!({ "type": t, "description": d })))
-                    .collect::<HashMap<_, _>>(),
-                "required": self.required,
-            },
-        })
+        });
+
+        if self.strict {
+            schema["additionalProperties"] = json!(false);
+            tool["strict"] = json!(true);
+        }
+        tool["input_schema"] = schema;
+
+        tool
     }
 }
 
@@ -72,8 +100,8 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
             "Read the contents of a text/image/PDF file. For text files, defaults to first 2000 lines. For image/PDF files, reads the entire file. Use offset/limit for large files.",
             vec![
                 ("path", "string", "Path to the file to read (relative or absolute)"),
-                ("offset", "number", "Line number to start reading from (1-indexed). Do not specify for images"),
-                ("limit", "number", "Maximum number of lines to read. Do not specify for images"),
+                ("offset", "integer", "Line number to start reading from (1-indexed). Do not specify for images"),
+                ("limit", "integer", "Maximum number of lines to read. Do not specify for images"),
             ],
             vec!["path"],
             false,
@@ -94,7 +122,7 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
         ),
         Tool::create(
             "edit",
-            "Edit a file by replacing exact text. The oldText must match exactly (including whitespace). Use this for precise, surgical edits.",
+            "Edit a file by replacing exact text. The oldText must match exactly (including whitespace).",
             vec![
                 ("path", "string", "Path to the file to edit (relative or absolute)"),
                 ("old_text", "string", "Exact text to find and replace (must match exactly)"),
@@ -195,6 +223,7 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
                         description,
                         params,
                         required,
+                        strict: false,
                         dangerous,
                         call: call_box,
                         render: render_box,
@@ -223,10 +252,10 @@ fn str_arg(args: &HashMap<String, Value>, key: &str) -> Result<String> {
 }
 
 fn u64_opt_arg(args: &HashMap<String, Value>, key: &str) -> Result<Option<u64>> {
-    args
-        .get(key)
-        .map(|o| o.as_u64().context("offset: wrong type"))
-        .transpose()
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_u64().map(Some).context(format!("{key}: wrong type")),
+    }
 }
 
 fn read(args: HashMap<String, Value>) -> Result<Vec<Content>> {

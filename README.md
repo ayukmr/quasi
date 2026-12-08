@@ -50,7 +50,7 @@ name = 'greet'
 description = 'Greet a user.'
 params = {
     {'user', 'string', 'User to greet.'},
-    {'amount', 'number', 'Number of times to greet.'},
+    {'amount', 'integer', 'Number of times to greet.'},
     {'alt', 'boolean', 'Use the alternate greeting.'},
 }
 required = {'user'}
