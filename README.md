@@ -15,6 +15,7 @@ Once set up with a provider, send messages or call commands:
 * `/yolo` - Skip confirmation prompts for dangerous tools.
 * `/reload` - Reload custom Lua tools.
 * `/reauth` - Reauthenticate the current provider.
+* `/erase` - Erase the save file for the current session.
 
 ## Sessions
 

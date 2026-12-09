@@ -153,7 +153,7 @@ pub fn tool(name: &str, tool: Option<&Tool>, input: &HashMap<String, Value>) -> 
                     format!(
                         "\x1b[1m{}\x1b[0m({})",
                         name,
-                        args.iter().map(|(k, v)| format!("{k}: \x1b[36m{v}\x1b[0m")).collect::<Vec<_>>().join(", "),
+                        args.into_iter().map(|(k, v)| format!("{k}: \x1b[36m{v}\x1b[0m")).collect::<Vec<_>>().join(", "),
                     ),
                     true
                 )
@@ -210,7 +210,7 @@ impl Renderer {
             _ => {}
         }
 
-        state.status = status.map(|s| s.to_string());
+        state.status = status.map(str::to_owned);
     }
 
     pub fn write_full(&self, full: &str) {

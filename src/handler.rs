@@ -21,8 +21,8 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
         agent.update_save(name)?;
         agent.renderer.write_check(&format!("saved to {name}"));
     } else if let Some(model) = prompt.strip_prefix("/model ") {
-        if let Some((_, full)) = agent.provider.models().iter().find(|(s, _)| s == &model) {
-            agent.model = full.to_string();
+        if let Some((_, full)) = agent.provider.models().into_iter().find(|(s, _)| s == model) {
+            agent.model = full.to_owned();
             agent.renderer.write_check(&format!("model set to {full}"));
         } else {
             agent.renderer.write_cross(&format!("invalid model id \"{model}\""));
@@ -66,6 +66,11 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
                 agent.renderer.write_check(&format!("reauthed {}", agent.provider.name()));
             }
             Err(e) => agent.renderer.write_cross(&format!("reauthing failed: {e}")),
+        }
+    } else if prompt == "/erase" {
+        match agent.erase() {
+            Ok(_) => agent.renderer.write_check("erased save"),
+            Err(e) => agent.renderer.write_cross(&format!("erasing failed: {e}")),
         }
     } else {
         agent.prompt(prompt)?;
@@ -145,7 +150,7 @@ pub fn complete(line: &str, pos: usize, cmds: &[(&str, Option<Vec<&str>>)]) -> O
     Some((start, matches))
 }
 
-pub fn highlight(full: &str, cmds: &[(&str, Option<Vec<&str>>)]) -> String {
+pub fn highlight(full: &str, cmds: &[(&str, Option<Vec<String>>)]) -> String {
     let cmds_or = cmds
         .iter()
         .map(|(c, _)| regex::escape(c))

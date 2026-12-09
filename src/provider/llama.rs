@@ -12,15 +12,52 @@ pub struct Llama {
     key: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct Resp {
+    data: Vec<Model>,
+}
+#[derive(Deserialize)]
+struct Model {
+    id: String,
+}
+impl Model {
+    fn pair(self) -> (String, String) {
+        let short = self.id
+            .rsplit_once('/')
+            .map(|(_, s)| s)
+            .unwrap_or(&self.id)
+            .to_lowercase();
+
+        (short, self.id)
+    }
+}
+
 impl Provider for Llama {
     const NAME: &str = "llama";
     const SYMBOL: &str = "\x1b[38;5;202m\x1b[0m";
     const SYSTEM: Option<&str> = None;
-    const DEFAULT: &str = "ggml-org/Inkling-2-Mini-GGUF:IQ4_NL";
-    const MINI: &str = "ggml-org/Inkling-2-Mini-GGUF:IQ4_NL";
-    const MODELS: &[(&str, &str)] = &[
-        ("inkling-2-mini", "ggml-org/Inkling-2-Mini-GGUF:IQ4_NL")
-    ];
+
+    fn api(&self) -> String {
+        format!("{}/v1/messages", self.api)
+    }
+    fn models(&self) -> Vec<(String, String)> {
+        minreq::get(format!("{}/models", self.api))
+            .send()
+            .ok()
+            .and_then(|r| r.as_str().map(str::to_owned).ok())
+            .and_then(|j| serde_json::from_str::<Resp>(&j).ok())
+            .map(|r| r.data.into_iter().map(Model::pair).collect())
+            .unwrap_or_default()
+    }
+    fn default(&self) -> String {
+        self.models()[0].1.clone()
+    }
+    fn mini(&self) -> String {
+        self.models()[0].1.clone()
+    }
+    fn provider_options(&self) -> Option<Value> {
+        None
+    }
 
     fn setup(renderer: Renderer) -> Result<Self> {
         let prefixes_api = (
@@ -35,8 +72,8 @@ impl Provider for Llama {
                 Ok(s) => {
                     let api = s.trim().trim_end_matches('/').to_string();
 
-                    let resp = minreq::get(format!("{api}/health")).send();
-                    let check = resp
+                    let check = minreq::get(format!("{api}/health"))
+                        .send()
                         .map_err(anyhow::Error::from)
                         .and_then(|r| {
                             ensure!(r.status_code == 200, "non-200 status code");
@@ -64,11 +101,9 @@ impl Provider for Llama {
             if let Ok(s) = prompt::prompt(None, prefixes_key, &[], true) {
                 let key = s.trim().to_string();
 
-                let resp = minreq::get(format!("{api}/props"))
+                let check = minreq::get(format!("{api}/props"))
                     .with_header("Authorization", format!("Bearer {key}"))
-                    .send();
-
-                let check = resp
+                    .send()
                     .map_err(anyhow::Error::from)
                     .and_then(|r| {
                         ensure!(r.status_code == 200, "non-200 status code");
@@ -100,13 +135,5 @@ impl Provider for Llama {
         } else {
             req
         }.with_header("Content-Type", "application/json")
-    }
-
-    fn api(&self) -> String {
-        self.api.clone()
-    }
-
-    fn provider_options() -> Option<Value> {
-        None
     }
 }

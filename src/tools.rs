@@ -38,8 +38,8 @@ impl Tool {
         Self {
             name: name.to_string(),
             description: description.to_string(),
-            params: params.iter().map(|p| (p.0.to_string(), p.1.to_string(), p.2.to_string())).collect(),
-            required: required.iter().map(|r| r.to_string()).collect(),
+            params: params.into_iter().map(|p| (p.0.to_owned(), p.1.to_owned(), p.2.to_owned())).collect(),
+            required: required.into_iter().map(str::to_owned).collect(),
             strict: true,
             dangerous,
             call,
@@ -247,7 +247,7 @@ fn str_arg(args: &HashMap<String, Value>, key: &str) -> Result<String> {
         .get(key)
         .context(format!("{key}: omitted"))?
         .as_str()
-        .map(|s| s.to_string())
+        .map(str::to_owned)
         .context(format!("{key}: wrong type"))
 }
 
@@ -384,7 +384,7 @@ fn format_diff(prefix: &str, suffix: &str, mid: &str, marker: &str, fg: &str, hl
     let last = segments.len().saturating_sub(1);
 
     segments
-        .iter()
+        .into_iter()
         .enumerate()
         .map(|(i, seg)| {
             let mut s = String::new();

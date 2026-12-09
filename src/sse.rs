@@ -153,7 +153,7 @@ pub fn req(body: &Body, provider: &mut Prov, tools: &[Tool], renderer: Renderer)
 
         let error = serde_json::from_str::<Value>(&msg)
             .ok()
-            .and_then(|v| v["error"]["message"].as_str().map(|s| s.to_string()))
+            .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
             .unwrap_or_else(|| msg.to_string());
 
         bail!("api status {status}: \"{error}\"");
@@ -194,8 +194,11 @@ pub fn complete(
         .with_body(json)
         .send()?;
 
-    let v: Value = serde_json::from_str(resp.as_str()?)?;
-    v["content"][0]["text"].as_str().map(|s| s.trim().to_string()).context("invalid complete response")
+    serde_json::from_str::<Value>(resp.as_str()?)?
+        .pointer("/content/0/text")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .context("invalid complete response")
 }
 
 #[derive(Debug, Deserialize)]

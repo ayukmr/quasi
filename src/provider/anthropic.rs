@@ -62,14 +62,27 @@ impl Provider for Anthropic {
     const NAME: &str = "anthropic";
     const SYMBOL: &str = "\x1b[38;5;173m\x1b[0m";
     const SYSTEM: Option<&str> = Some("You are Claude Code, Anthropic's official CLI for Claude.");
-    const DEFAULT: &str = "claude-sonnet-5-5";
-    const MINI: &str = "claude-haiku-5-5";
-    const MODELS: &[(&str, &str)] = &[
-        ("haiku-5-5", "claude-haiku-5-5"),
-        ("sonnet-5-5", "claude-sonnet-5-5"),
-        ("opus-5-5", "claude-opus-5-5"),
-        ("fable-5-2", "claude-fable-5-2"),
-    ];
+
+    fn api(&self) -> String {
+        "https://api.anthropic.com/v1/messages?beta=true".to_string()
+    }
+    fn models(&self) -> Vec<(String, String)> {
+        vec![
+            ("haiku-5-5".to_string(), "claude-haiku-5-5".to_string()),
+            ("sonnet-5-5".to_string(), "claude-sonnet-5-5".to_string()),
+            ("opus-5-5".to_string(), "claude-opus-5-5".to_string()),
+            ("fable-5-2".to_string(), "claude-fable-5-2".to_string()),
+        ]
+    }
+    fn default(&self) -> String {
+        "claude-sonnet-5-5".to_string()
+    }
+    fn mini(&self) -> String {
+        "claude-haiku-5-5".to_string()
+    }
+    fn provider_options(&self) -> Option<Value> {
+        None
+    }
 
     fn setup(renderer: Renderer) -> Result<Self> {
         Self::from_login(renderer)
@@ -97,14 +110,6 @@ impl Provider for Anthropic {
             .with_header("User-Agent", "claude-cli/2.1.290")
             .with_header("X-App", "cli")
     }
-
-    fn api(&self) -> String {
-        "https://api.anthropic.com/v1/messages?beta=true".to_string()
-    }
-
-    fn provider_options() -> Option<Value> {
-        None
-    }
 }
 
 impl Anthropic {
@@ -124,7 +129,7 @@ impl Anthropic {
         ];
 
         let query = params
-            .iter()
+            .into_iter()
             .map(|(k, v)| format!("{}={}", urlencoding::encode(k), urlencoding::encode(v)))
             .collect::<Vec<_>>()
             .join("&");

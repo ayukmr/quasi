@@ -15,13 +15,15 @@ fn home() -> PathBuf {
 }
 
 fn config_dir() -> PathBuf {
-    let home = home();
-    home.join(".config/quasi")
+    home().join(".config/quasi")
 }
 
 pub fn state_dir() -> PathBuf {
-    let home = home();
-    home.join(".local/state/quasi")
+    home().join(".local/state/quasi")
+}
+
+pub fn cache_dir() -> PathBuf {
+    home().join(".cache/quasi")
 }
 
 pub fn provider_dir() -> PathBuf {

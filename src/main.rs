@@ -67,7 +67,7 @@ fn main() -> Result<()> {
                                             .file_name()
                                             .to_string_lossy()
                                             .strip_suffix(".json")
-                                            .map(|n| n.to_owned());
+                                            .map(str::to_owned);
 
                                         let time = e
                                             .metadata()
@@ -85,7 +85,7 @@ fn main() -> Result<()> {
                             .map(|(name, _)| name)
                     })
                     .unwrap_or_else(|| {
-                        renderer.write_cross(&format!("could not read state dir"));
+                        renderer.write_cross("could not read state dir");
                         renderer.flush();
                         process::exit(2);
                     });
@@ -108,7 +108,7 @@ fn main() -> Result<()> {
     }?;
     agent.incognito = incognito;
 
-    let _ = utils::set_echo(false);
+    utils::set_echo(false);
 
     loop {
         renderer.reset();
@@ -131,7 +131,7 @@ fn main() -> Result<()> {
             if status.is_empty() { String::new() } else { format!("{status} · ") },
             agent.save.as_ref().map_or(String::new(), |n| format!("{n} · ")),
             agent.provider.symbol(),
-            agent.provider.models().iter().find(|(_, f)| f == &agent.model).unwrap().0,
+            agent.provider.models().into_iter().find(|(_, f)| f == &agent.model).unwrap().0,
             agent.thinking,
             render::tokens(agent.usage.input_tokens),
             if agent.usage.cache_creation_input_tokens > 0 {

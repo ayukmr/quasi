@@ -10,7 +10,7 @@ use unicode_segmentation::UnicodeSegmentation;
 pub fn prompt(
     status: Option<&str>,
     prefixes: (&str, &str),
-    cmds: &[(&str, Option<Vec<&str>>)],
+    cmds: &[(&str, Option<Vec<String>>)],
     allow_empty: bool,
 ) -> Result<String> {
     Prompt::new(status, prefixes, cmds, allow_empty).prompt()
@@ -34,17 +34,14 @@ impl Prompt {
     pub fn new(
         status: Option<&str>,
         prefixes: (&str, &str),
-        cmds: &[(&str, Option<Vec<&str>>)],
+        cmds: &[(&str, Option<Vec<String>>)],
         allow_empty: bool,
     ) -> Self {
-        let status = status.map(|s| s.to_string());
+        let status = status.map(str::to_owned);
         let prefixes = (prefixes.0.to_string(), prefixes.1.to_string());
         let cmds = cmds
             .iter()
-            .map(|(k, v)| (
-                k.to_string(),
-                v.as_ref().map(|vs| vs.iter().map(|s| s.to_string()).collect())
-            ))
+            .map(|(k, v)| (k.to_string(), v.clone()))
             .collect();
 
         Self {
@@ -254,12 +251,9 @@ impl Prompt {
     }
 
     fn write_full(&mut self) {
-        let cs: Vec<(&str, Option<Vec<&str>>)> = self.cmds
+        let cs: Vec<(&str, Option<Vec<String>>)> = self.cmds
             .iter()
-            .map(|(k, v)| (
-                k.as_str(),
-                v.as_ref().map(|vs| vs.iter().map(|s| s.as_str()).collect())
-            ))
+            .map(|(k, v)| (k.as_str(), v.clone()))
             .collect();
         let hl = handler::highlight(&self.full, &cs);
 
@@ -325,7 +319,7 @@ impl Prompt {
             let cidx = self.cursor_idx();
             let cs: Vec<(&str, Option<Vec<&str>>)> = self.cmds
                 .iter()
-                .map(|(k, v)| (k.as_str(), v.as_ref().map(|x| x.iter().map(|s| s.as_str()).collect())))
+                .map(|(k, v)| (k.as_str(), v.as_ref().map(|x| x.iter().map(String::as_str).collect())))
                 .collect();
 
             self.completions = handler::complete(&self.full, cidx, &cs);

@@ -66,15 +66,23 @@ impl Prov {
             _ => bail!("invalid provider \"{s}\""),
         };
 
+        if prov.models().is_empty() {
+            bail!("provider \"{s}\" has no models");
+        }
+
         Ok(prov)
     }
 
     pub fn name(&self) -> &'static str { delegate_const!(self, NAME) }
     pub fn symbol(&self) -> &'static str { delegate_const!(self, SYMBOL) }
     pub fn system(&self) -> Option<&'static str> { delegate_const!(self, SYSTEM) }
-    pub fn default(&self) -> &'static str { delegate_const!(self, DEFAULT) }
-    pub fn mini(&self) -> &'static str { delegate_const!(self, MINI) }
-    pub fn models(&self) -> &'static [(&'static str, &'static str)] { delegate_const!(self, MODELS) }
+
+    pub fn api(&self) -> String { delegate!(self, api) }
+
+    pub fn models(&self) -> Vec<(String, String)> { delegate!(self, models) }
+    pub fn default(&self) -> String { delegate!(self, default) }
+    pub fn mini(&self) -> String { delegate!(self, mini) }
+    pub fn provider_options(&self) -> Option<Value> { delegate!(self, provider_options) }
 
     pub fn setup(&mut self, renderer: Renderer) -> Result<Self> {
         delegate_static_wrap!(self, setup, renderer)
@@ -85,23 +93,18 @@ impl Prov {
     pub fn add_headers(&mut self, req: Request) -> Request {
         delegate!(self, add_headers, req)
     }
-    pub fn api(&self) -> String {
-        delegate!(self, api)
-    }
-    pub fn provider_options(&self) -> Option<Value> {
-        delegate_static!(self, provider_options)
-    }
 
-    pub fn cmds(&self) -> Vec<(&str, Option<Vec<&str>>)> {
+    pub fn cmds(&self) -> Vec<(&str, Option<Vec<String>>)> {
         vec![
             ("/save", None),
-            ("/model", Some(self.models().iter().map(|(n, _)| *n).collect::<Vec<_>>())),
-            ("/think", Some(handler::THINKS.to_vec())),
-            ("/provider", Some(vec!["anthropic", "vercel", "llama"])),
+            ("/model", Some(self.models().into_iter().map(|(s, _)| s).collect())),
+            ("/think", Some(handler::THINKS.iter().map(|t| t.to_string()).collect())),
+            ("/provider", Some(vec!["anthropic".to_string(), "vercel".to_string(), "llama".to_string()])),
             ("/incognito", None),
             ("/yolo", None),
             ("/reload", None),
             ("/reauth", None),
+            ("/erase", None),
         ]
     }
 }
@@ -110,9 +113,12 @@ pub trait Provider {
     const NAME: &str;
     const SYMBOL: &str;
     const SYSTEM: Option<&str>;
-    const DEFAULT: &str;
-    const MINI: &str;
-    const MODELS: &[(&str, &str)];
+
+    fn api(&self) -> String;
+    fn models(&self) -> Vec<(String, String)>;
+    fn default(&self) -> String;
+    fn mini(&self) -> String;
+    fn provider_options(&self) -> Option<Value>;
 
     fn get(renderer: Renderer) -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {
         Self::load().or_else(|_| Self::setup(renderer))
@@ -121,9 +127,6 @@ pub trait Provider {
     fn setup(renderer: Renderer) -> Result<Self> where Self: Sized;
     fn ensure(&mut self, renderer: Renderer) -> Result<()>;
     fn add_headers(&mut self, req: Request) -> Request;
-
-    fn api(&self) -> String;
-    fn provider_options() -> Option<Value>;
 
     fn load() -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {
         let file = utils::provider_dir().join(format!("{}.json", Self::NAME));
