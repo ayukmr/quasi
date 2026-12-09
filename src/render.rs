@@ -138,7 +138,7 @@ pub fn thinking(full: &str) -> String {
         ));
     }
 
-    shown.join("\n").trim().to_string()
+    shown.join("\n").to_string()
 }
 
 pub fn tool(name: &str, tool: Option<&Tool>, input: &HashMap<String, Value>) -> (String, bool) {

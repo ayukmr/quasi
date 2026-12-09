@@ -378,13 +378,21 @@ fn render_edit(args: HashMap<String, Value>) -> Result<String> {
         ("", "")
     };
 
-    let diff_old = format_diff(prefix, suffix, &old, "-", "56;43;44", "31");
-    let diff_new = format_diff(prefix, suffix, &new, "+", "49;57;43", "32");
+    let min_indent = [format!("{prefix}{old}").as_str(), format!("{prefix}{new}").as_str()]
+        .into_iter()
+        .flat_map(str::lines)
+        .filter(|l| !l.trim_start().is_empty())
+        .map(|l| l.len() - l.trim_start().len())
+        .min()
+        .unwrap_or(0);
+
+    let diff_old = format_diff(prefix, suffix, &old, min_indent, "-", "56;43;44", "31");
+    let diff_new = format_diff(prefix, suffix, &new, min_indent, "+", "49;57;43", "32");
 
     Ok(format!("\x1b[1mediting\x1b[0m \x1b[36m{}\x1b[0m:\n{diff_old}\n{diff_new}", path.to_string_lossy()))
 }
 
-fn format_diff(prefix: &str, suffix: &str, mid: &str, marker: &str, bg: &str, hl: &str) -> String {
+fn format_diff(prefix: &str, suffix: &str, mid: &str, min_indent: usize, marker: &str, bg: &str, hl: &str) -> String {
     let segments: Vec<&str> = mid.split('\n').collect();
     let last = segments.len().saturating_sub(1);
 
@@ -395,9 +403,9 @@ fn format_diff(prefix: &str, suffix: &str, mid: &str, marker: &str, bg: &str, hl
             let mut s = String::new();
 
             if i == 0 {
-                s += prefix;
+                s += prefix.get(min_indent..).unwrap_or("");
             }
-            s += &format!("\x1b[{hl}m{seg}\x1b[39m");
+            s += &format!("\x1b[{hl}m{}\x1b[39m", seg.get(min_indent..).unwrap_or(""));
             if i == last {
                 s += suffix;
             }

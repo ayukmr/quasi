@@ -239,19 +239,20 @@ impl Agent {
 
     fn body(&self) -> Body {
         let sys = Content::Text { text: SYSTEM.to_string(), cache_control: None };
+        let system = if let Some(psys) = self.provider.system() {
+            vec![
+                Content::Text { text: psys.to_string(), cache_control: None },
+                sys,
+            ]
+        } else {
+            vec![sys]
+        };
 
         Body {
             model: self.model.clone(),
             max_tokens: 65_536,
             stream: true,
-            system: if let Some(psys) = self.provider.system() {
-                vec![
-                    Content::Text { text: psys.to_string(), cache_control: None },
-                    sys,
-                ]
-            } else {
-                vec![sys]
-            },
+            system,
             tools: self.tools.iter().map(Tool::to_json).collect(),
             messages: self.messages.clone(),
             thinking: Thinking {
