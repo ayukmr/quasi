@@ -119,6 +119,21 @@ impl Prompt {
                         self.write_full();
                     }
                     b'\t' if !paste => self.complete(true),
+                    b'\x01' | b'\x05' if !paste => {
+                        self.completions = None;
+                        self.cur_cmp = 0;
+
+                        let rows_full = self.cursor_pos().1;
+                        let len = self.full.graphemes(true).count();
+
+                        match b {
+                            b'\x01' => self.cursor = 0,
+                            b'\x05' => self.cursor = len,
+                            _ => {}
+                        }
+
+                        self.move_cursor(rows_full);
+                    }
                     _ if b == b'\n' || b >= 0x20 => out.push(b),
                     _ => {}
                 }
@@ -177,16 +192,13 @@ impl Prompt {
                             self.completions = None;
                             self.cur_cmp = 0;
 
-                            let rows_full = if self.cursor == 0 {
-                                1
-                            } else {
-                                self.cursor_pos().1
-                            };
+                            let rows_full = self.cursor_pos().1;
+                            let len = self.full.graphemes(true).count();
 
-                            if e == "\x1b[D" {
-                                self.cursor = self.cursor.saturating_sub(1);
-                            } else if self.cursor < self.full.graphemes(true).count() {
-                                self.cursor += 1;
+                            match e.as_str() {
+                                "\x1b[D" if self.cursor > 0 => self.cursor -= 1,
+                                "\x1b[C" if self.cursor < len => self.cursor += 1,
+                                _ => {}
                             }
 
                             self.move_cursor(rows_full);

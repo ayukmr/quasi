@@ -31,7 +31,7 @@ pub fn glow(text: &str) -> String {
         .output()
         .unwrap();
 
-    let trailing = Regex::new(r"(\x1b\[[0-9;]*m| +)$").unwrap();
+    let trailing = Regex::new(r"(\x1b\[[0-9;]*m| +)+$").unwrap();
 
     String::from_utf8_lossy(&output.stdout)
         .lines()
@@ -91,20 +91,26 @@ pub fn indent(s: &str, prefixes: (&str, &str)) -> String {
     let mut cur = String::new();
     let mut first = true;
 
-    while let Some(c) = iter.peek() {
-        let new = format!("{cur}{c}");
+    let esc = Regex::new(r"\x1b\[[0-9;]*m").unwrap();
+
+    while let Some(ch) = iter.peek() {
+        let new = format!("{cur}{ch}");
         let prefix = if first { start } else { cont };
         let fits = cols as isize - ansi_width::ansi_width(&new) as isize >= ansi_width::ansi_width(prefix) as isize;
 
-        if c != &&'\n' && fits {
+        if ch != &&'\n' && fits {
             cur = new;
         } else {
-            out.push(format!("{}{cur}", prefix));
+            let s = format!("{}{cur}", prefix);
+            out.push(s);
+
+            let e = esc.find_iter(out.last().unwrap()).last().map(|m| m.as_str()).unwrap_or("");
+            cur = e.to_string();
+
             first = false;
-            cur = String::new();
         }
 
-        if c == &&'\n' || fits {
+        if ch == &&'\n' || fits {
             iter.next().unwrap();
         }
     }

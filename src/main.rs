@@ -150,6 +150,10 @@ fn main() -> Result<()> {
 
         match readline {
             Ok(prompt) => {
+                if prompt.starts_with('#') {
+                    continue;
+                }
+
                 let res = handler::handle(&prompt, &mut agent);
 
                 if let Err(e) = res {
