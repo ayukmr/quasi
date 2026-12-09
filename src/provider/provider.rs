@@ -67,7 +67,7 @@ impl Prov {
         };
 
         if prov.models().is_empty() {
-            bail!("provider \"{s}\" has no models");
+            bail!("failed to find models for provider \"{s}\"");
         }
 
         Ok(prov)
@@ -82,7 +82,7 @@ impl Prov {
     pub fn models(&self) -> Vec<(String, String)> { delegate!(self, models) }
     pub fn default(&self) -> String { delegate!(self, default) }
     pub fn mini(&self) -> String { delegate!(self, mini) }
-    pub fn provider_options(&self) -> Option<Value> { delegate!(self, provider_options) }
+    pub fn provider_options(&self, fast: bool) -> Option<Value> { delegate!(self, provider_options, fast) }
 
     pub fn setup(&mut self, renderer: Renderer) -> Result<Self> {
         delegate_static_wrap!(self, setup, renderer)
@@ -102,6 +102,7 @@ impl Prov {
             ("/provider", Some(vec!["anthropic".to_string(), "vercel".to_string(), "llama".to_string()])),
             ("/incognito", None),
             ("/yolo", None),
+            ("/fast", None),
             ("/reload", None),
             ("/reauth", None),
             ("/erase", None),
@@ -118,7 +119,7 @@ pub trait Provider {
     fn models(&self) -> Vec<(String, String)>;
     fn default(&self) -> String;
     fn mini(&self) -> String;
-    fn provider_options(&self) -> Option<Value>;
+    fn provider_options(&self, fast: bool) -> Option<Value>;
 
     fn get(renderer: Renderer) -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {
         Self::load().or_else(|_| Self::setup(renderer))

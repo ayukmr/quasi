@@ -31,12 +31,9 @@ pub fn glow(text: &str) -> String {
         .output()
         .unwrap();
 
-    let trailing = Regex::new(r"(\x1b\[[0-9;]*m| +)+$").unwrap();
-
     String::from_utf8_lossy(&output.stdout)
         .lines()
         .map(|l| l.strip_prefix("  ").unwrap_or(l))
-        .map(|l| trailing.replace(l, ""))
         .collect::<Vec<_>>()
         .join("\n")
         .trim()
@@ -218,7 +215,7 @@ impl Renderer {
             _ => {}
         }
 
-        state.status = status.map(str::to_owned);
+        state.status = status.map(str::to_string);
     }
 
     pub fn write_full(&self, full: &str) {

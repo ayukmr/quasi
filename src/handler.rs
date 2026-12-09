@@ -22,7 +22,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
         agent.renderer.write_check(&format!("saved to {name}"));
     } else if let Some(model) = prompt.strip_prefix("/model ") {
         if let Some((_, full)) = agent.provider.models().into_iter().find(|(s, _)| s == model) {
-            agent.model = full.to_owned();
+            agent.model = full.to_string();
             agent.renderer.write_check(&format!("model set to {full}"));
         } else {
             agent.renderer.write_cross(&format!("invalid model id \"{model}\""));
@@ -55,6 +55,13 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.renderer.write_check("yolo enabled");
         } else {
             agent.renderer.write_cross("yolo disabled");
+        }
+    } else if prompt == "/fast" {
+        agent.fast = !agent.fast;
+        if agent.fast {
+            agent.renderer.write_check("fast mode enabled");
+        } else {
+            agent.renderer.write_cross("fast mode disabled");
         }
     } else if prompt == "/reload" {
         agent.reload()?;

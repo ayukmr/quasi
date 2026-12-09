@@ -18,9 +18,7 @@ You MUST follow these guidelines:
 - Take the prompt literally. A terse prompt should receive a short answer.
 - Answer general questions from knowledge. Only check files when the user references a file or project.
 - Follow all tool and argument descriptions EXACTLY as written.
-- A token starting with @ refers to the RELATIVE path to a file or directory.
-- Never assume you are in the home directory when accessing files.
-- Never create files that were not explicitly requested.
+- A token starting with @ refers to the RELATIVE path to a file or directory, DO NOT ASSUME you are in the home directory.
 - Change file contents ONLY with write/edit. NEVER with bash: no python, sed, perl, heredocs, tee, or redirects.
 - Always represent text as Unicode, do not use LaTeX.";
 
@@ -36,11 +34,12 @@ pub struct Agent {
     pub thinking: String,
     pub renderer: Renderer,
     pub provider: Prov,
-    tools: Vec<Tool>,
+    pub tools: Vec<Tool>,
     pub messages: Vec<Message>,
     pub usage: Usage,
     pub incognito: bool,
     pub yolo: bool,
+    pub fast: bool,
     pub save: Option<String>,
 }
 
@@ -66,6 +65,7 @@ impl Agent {
             usage: Usage::default(),
             yolo: false,
             incognito: false,
+            fast: false,
             save: None,
         })
     }
@@ -128,6 +128,7 @@ impl Agent {
             usage: save.usage,
             incognito: false,
             yolo: false,
+            fast: false,
             save: Some(name.to_string()),
         })
     }
@@ -262,7 +263,7 @@ impl Agent {
             output_config: OutputConfig {
                 effort: self.thinking.clone(),
             },
-            provider_options: self.provider.provider_options(),
+            provider_options: self.provider.provider_options(self.fast),
         }
     }
 

@@ -27,6 +27,8 @@ struct Model {
     zdr: String,
     #[serde(deserialize_with = "from_secs")]
     released: SystemTime,
+    #[serde(default)]
+    tags: Vec<String>,
 }
 impl Model {
     fn pair(self) -> (String, String) {
@@ -59,7 +61,7 @@ impl Provider for Vercel {
             .or_else(|_| {
                 let json = minreq::get("https://ai-gateway.vercel.sh/v1/models")
                     .send()
-                    .and_then(|r| r.as_str().map(str::to_owned))
+                    .and_then(|r| r.as_str().map(str::to_string))
                     .map_err(anyhow::Error::from);
 
                 if let Ok(ref j) = json {
@@ -81,7 +83,11 @@ impl Provider for Vercel {
                             .duration_since(m.released)
                             .is_ok_and(|a| a <= Duration::from_hours(120 * 24));
 
-                        m.kind == "language" && (m.zdr == "all" || m.zdr == "some") && base && new
+                        m.kind == "language" &&
+                            (m.zdr == "all" || m.zdr == "some") &&
+                            m.tags.contains(&"tool-use".to_string()) &&
+                            base &&
+                            new
                     })
                     .map(Model::pair)
                     .collect()
@@ -94,11 +100,11 @@ impl Provider for Vercel {
     fn mini(&self) -> String {
         "deepseek/deepseek-v4-flash-0731".to_string()
     }
-    fn provider_options(&self) -> Option<Value> {
+    fn provider_options(&self, fast: bool) -> Option<Value> {
         Some(json!({
             "gateway": {
                 "zeroDataRetention": true,
-                "sort": "cost",
+                "sort": if fast { "tps" } else { "cost" },
                 "caching": "auto",
             },
         }))

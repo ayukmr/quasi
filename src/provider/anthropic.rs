@@ -80,7 +80,7 @@ impl Provider for Anthropic {
     fn mini(&self) -> String {
         "claude-haiku-5-5".to_string()
     }
-    fn provider_options(&self) -> Option<Value> {
+    fn provider_options(&self, _fast: bool) -> Option<Value> {
         None
     }
 

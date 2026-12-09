@@ -153,7 +153,7 @@ pub fn req(body: &Body, provider: &mut Prov, tools: &[Tool], renderer: Renderer)
 
         let error = serde_json::from_str::<Value>(&msg)
             .ok()
-            .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
+            .and_then(|v| v["error"]["message"].as_str().map(str::to_string))
             .unwrap_or_else(|| msg.to_string());
 
         bail!("api status {status}: \"{error}\"");

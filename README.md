@@ -6,13 +6,19 @@ Tiny handwritten Anthropic-format harness.
 
 Run `qsi`. Quasi defaults to its Anthropic endpoint, which will open a browser to authenticate.
 
-Once set up with a provider, send messages or call commands:
+Once set up with a provider, send a message...
+```
+┃ Refactor *all* the code in @src. Make no mistakes.
+```
+
+...or call a command:
 * `/save [name]` - Save the current session, optionally with a name.
 * `/model <id>` - Switch models for the current provider.
 * `/think <level>` - Set the thinking effort for the current model.
 * `/provider <name>` - Switch between providers in the current session.
 * `/incognito` - Toggle automatic session saving.
 * `/yolo` - Skip confirmation prompts for dangerous tools.
+* `/fast` - Optimize for tokens/sec instead of cost.
 * `/reload` - Reload custom Lua tools.
 * `/reauth` - Reauthenticate the current provider.
 * `/erase` - Erase the save file for the current session.
@@ -41,11 +47,11 @@ Quasi comes with 5 built-in tools:
 * `bash`: Call a read-only bash command, sandboxed using `sandbox-exec`.
 * `bash_unsafe`: Call a bash command with write access.
 
-`write`, `edit`, and `bash_unsafe` are all marked *dangerous*, which prompts to allow them to run or give a denial reason.
+`write`, `edit`, and `bash_unsafe` are all marked *dangerous*, which prompts to allow them to run or to give a denial reason.
 Using `/yolo` automatically skips these confirmations.
 
-Quasi can also be extended using Lua tools. These tools are placed in `~/.config/quasi/tools` with the `.lua` extension.
-Each Lua tool needs to contain certain fields and parameters. As an example:
+Quasi can also be extended using custom Lua tools. These tools are placed in `~/.config/quasi/tools` with the `.lua` extension.
+Each Lua tool needs to contain certain fields as metadata along with `call` and `render`. As an example:
 ```lua
 name = 'greet'
 description = 'Greet a user.'

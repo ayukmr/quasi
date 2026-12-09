@@ -37,7 +37,7 @@ impl Prompt {
         cmds: &[(&str, Option<Vec<String>>)],
         allow_empty: bool,
     ) -> Self {
-        let status = status.map(str::to_owned);
+        let status = status.map(str::to_string);
         let prefixes = (prefixes.0.to_string(), prefixes.1.to_string());
         let cmds = cmds
             .iter()

@@ -14,7 +14,6 @@ const TICK: Duration = Duration::from_millis(30);
 
 fn main() -> Result<()> {
     let renderer = Renderer::new();
-    let renderer2 = renderer.clone();
 
     ctrlc::set_handler(move || agent::INTERRUPTED.store(true, Ordering::SeqCst))?;
 
@@ -25,9 +24,10 @@ fn main() -> Result<()> {
         render::HAS_BAT.store(true, Ordering::SeqCst);
     }
 
+    let r = renderer.clone();
     thread::spawn(move || {
         loop {
-            renderer2.tick();
+            r.tick();
             thread::sleep(TICK);
         }
     });
@@ -67,7 +67,7 @@ fn main() -> Result<()> {
                                             .file_name()
                                             .to_string_lossy()
                                             .strip_suffix(".json")
-                                            .map(str::to_owned);
+                                            .map(str::to_string);
 
                                         let time = e
                                             .metadata()
@@ -123,6 +123,9 @@ fn main() -> Result<()> {
         }
         if agent.yolo {
             icons.push("\x1b[33m\x1b[0m");
+        }
+        if agent.fast {
+            icons.push("\x1b[34m󱐋\x1b[0m");
         }
         let status = icons.join(" ");
 

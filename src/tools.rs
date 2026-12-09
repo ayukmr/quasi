@@ -38,8 +38,8 @@ impl Tool {
         Self {
             name: name.to_string(),
             description: description.to_string(),
-            params: params.into_iter().map(|p| (p.0.to_owned(), p.1.to_owned(), p.2.to_owned())).collect(),
-            required: required.into_iter().map(str::to_owned).collect(),
+            params: params.into_iter().map(|p| (p.0.to_string(), p.1.to_string(), p.2.to_string())).collect(),
+            required: required.into_iter().map(str::to_string).collect(),
             strict: true,
             dangerous,
             call,
@@ -100,8 +100,8 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
             "Read the contents of a text/image/PDF file. For text files, defaults to first 2000 lines. For image/PDF files, reads the entire file. Use offset/limit for large files.",
             vec![
                 ("path", "string", "Path to the file to read (relative or absolute)"),
-                ("offset", "integer", "Line number to start reading from (1-indexed). Do not specify for images"),
-                ("limit", "integer", "Maximum number of lines to read. Do not specify for images"),
+                ("offset", "integer", "Line number to start reading from (1-indexed). Must be null for images and PDFs"),
+                ("limit", "integer", "Maximum number of lines to read. Must be null for images and PDFs"),
             ],
             vec!["path"],
             false,
@@ -247,7 +247,7 @@ fn str_arg(args: &HashMap<String, Value>, key: &str) -> Result<String> {
         .get(key)
         .context(format!("{key}: omitted"))?
         .as_str()
-        .map(str::to_owned)
+        .map(str::to_string)
         .context(format!("{key}: wrong type"))
 }
 
@@ -456,7 +456,7 @@ fn render_bash(args: HashMap<String, Value>) -> Result<String> {
     let fmt = render::bat(&command, &["-l", "bash"])
         .lines()
         .enumerate()
-        .map(|(i, l)| format!("\x1b[1m{}\x1b[0m {l}", if i == 0 { "$" } else { ">" }))
+        .map(|(i, l)| format!("\x1b[1m{}\x1b[0m {l}", if i == 0 { "$" } else { "  >" }))
         .collect::<Vec<_>>()
         .join("\n");
 
@@ -479,7 +479,7 @@ fn render_bash_unsafe(args: HashMap<String, Value>) -> Result<String> {
     let fmt = render::bat(&command, &["-l", "bash"])
         .lines()
         .enumerate()
-        .map(|(i, l)| format!("\x1b[1;31m{}\x1b[0m {l}", if i == 0 { "$" } else { ">" }))
+        .map(|(i, l)| format!("\x1b[1;31m{}\x1b[0m {l}", if i == 0 { "$" } else { "  >" }))
         .collect::<Vec<_>>()
         .join("\n");
 

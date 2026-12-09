@@ -44,7 +44,7 @@ impl Provider for Llama {
         minreq::get(format!("{}/models", self.api))
             .send()
             .ok()
-            .and_then(|r| r.as_str().map(str::to_owned).ok())
+            .and_then(|r| r.as_str().map(str::to_string).ok())
             .and_then(|j| serde_json::from_str::<Resp>(&j).ok())
             .map(|r| r.data.into_iter().map(Model::pair).collect())
             .unwrap_or_default()
@@ -55,7 +55,7 @@ impl Provider for Llama {
     fn mini(&self) -> String {
         self.models()[0].1.clone()
     }
-    fn provider_options(&self) -> Option<Value> {
+    fn provider_options(&self, _fast: bool) -> Option<Value> {
         None
     }
 
