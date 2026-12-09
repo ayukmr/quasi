@@ -144,22 +144,24 @@ pub fn thinking(full: &str) -> String {
 pub fn tool(name: &str, tool: Option<&Tool>, input: &HashMap<String, Value>) -> (String, bool) {
     let disp = tool.and_then(|t| (t.render)(input.clone()).ok());
 
-    disp
+    let (s, fb) = disp
         .map_or_else(
             || {
                 let mut args: Vec<(&String, &Value)> = input.iter().collect();
                 args.sort_unstable_by_key(|(k, _)| *k);
-                (
-                    format!(
-                        "\x1b[1m{}\x1b[0m({})",
-                        name,
-                        args.into_iter().map(|(k, v)| format!("{k}: \x1b[36m{v}\x1b[0m")).collect::<Vec<_>>().join(", "),
-                    ),
-                    true
-                )
+
+                let joined = args
+                    .into_iter()
+                    .map(|(k, v)| format!("{k}: \x1b[36m{v}\x1b[0m"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+
+                (format!("\x1b[1m{name}\x1b[0m({})", joined), true)
             },
             |d| (d, false),
-        )
+        );
+
+    (format!("◼ {s}"), fb)
 }
 
 #[derive(Clone)]

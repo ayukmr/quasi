@@ -352,7 +352,6 @@ fn edit(args: HashMap<String, Value>) -> Result<Vec<Content>> {
     if content == replaced {
         bail!("old_text does not exist in file");
     }
-
     fs::write(&path, replaced)?;
 
     Ok(utils::text(format!("successfully replaced text in {}", path.to_string_lossy())))
@@ -363,23 +362,29 @@ fn render_edit(args: HashMap<String, Value>) -> Result<String> {
     let old = str_arg(&args, "old_text")?;
     let new = str_arg(&args, "new_text")?;
 
-    let content = fs::read_to_string(&path)?;
-    let start = content.find(&old).context("old_text does not exist in file")?;
-    let end = start + old.len();
+    let read = fs::read_to_string(&path);
 
-    let lines_start = content[..start].rfind('\n').map_or(0, |i| i + 1);
-    let lines_end = content[end..].find('\n').map_or(content.len(), |i| end + i);
+    let (prefix, suffix) = if let Ok(ref content) = read && let Some(start) = content.find(&old) {
+        let end = start + old.len();
 
-    let prefix = &content[lines_start..start];
-    let suffix = &content[end..lines_end];
+        let lines_start = content[..start].rfind('\n').map_or(0, |i| i + 1);
+        let lines_end = content[end..].find('\n').map_or(content.len(), |i| end + i);
 
-    let diff_old = format_diff(prefix, suffix, &old, "-", "31", "41");
-    let diff_new = format_diff(prefix, suffix, &new, "+", "32", "42");
+        let prefix = &content[lines_start..start];
+        let suffix = &content[end..lines_end];
+
+        (prefix, suffix)
+    } else {
+        ("", "")
+    };
+
+    let diff_old = format_diff(prefix, suffix, &old, "-", "56;43;44", "31");
+    let diff_new = format_diff(prefix, suffix, &new, "+", "49;57;43", "32");
 
     Ok(format!("\x1b[1mediting\x1b[0m \x1b[36m{}\x1b[0m:\n{diff_old}\n{diff_new}", path.to_string_lossy()))
 }
 
-fn format_diff(prefix: &str, suffix: &str, mid: &str, marker: &str, fg: &str, hl: &str) -> String {
+fn format_diff(prefix: &str, suffix: &str, mid: &str, marker: &str, bg: &str, hl: &str) -> String {
     let segments: Vec<&str> = mid.split('\n').collect();
     let last = segments.len().saturating_sub(1);
 
@@ -392,12 +397,12 @@ fn format_diff(prefix: &str, suffix: &str, mid: &str, marker: &str, fg: &str, hl
             if i == 0 {
                 s += prefix;
             }
-            s += &format!("\x1b[30;{hl}m{seg}\x1b[{fg};49m");
+            s += &format!("\x1b[{hl}m{seg}\x1b[39m");
             if i == last {
                 s += suffix;
             }
 
-            format!("\x1b[{fg}m{marker} {s}\x1b[0m")
+            format!("\x1b[48;2;{bg}m\x1b[{hl}m{marker}\x1b[39m {s}\x1b[0m")
         })
         .collect::<Vec<_>>()
         .join("\n")
