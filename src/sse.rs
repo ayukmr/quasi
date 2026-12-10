@@ -1,4 +1,4 @@
-use crate::agent;
+use crate::{agent, utils};
 use crate::provider::Prov;
 use crate::render::{self, Renderer, StatusGuard};
 use crate::tools::Tool;
@@ -6,11 +6,14 @@ use crate::tools::Tool;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use minreq::ResponseLazy;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use ureq::BodyReader;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Body {
@@ -138,18 +141,13 @@ pub fn req(body: &Body, provider: &mut Prov, tools: &[Tool], renderer: Renderer)
     renderer.set_status(Some("contacting"));
 
     let json = serde_json::to_string(body)?;
-    let resp = provider.add_headers(minreq::post(provider.api()))
-        .with_header("Accept", "text/event-stream")
-        .with_body(json)
-        .send_lazy()?;
+    let resp = provider.add_headers(utils::http().post(provider.api()))
+        .header("Accept", "text/event-stream")
+        .send(json)?;
 
-    let status = resp.status_code;
-    if !(200..300).contains(&status) {
-        let mut reader = BufReader::new(resp);
-
-        let mut line = Vec::new();
-        reader.read_to_end(&mut line)?;
-        let msg = String::from_utf8_lossy(&line);
+    let status = resp.status();
+    if !(200..300).contains(&status.as_u16()) {
+        let msg = resp.into_body().read_to_string()?;
 
         let error = serde_json::from_str::<Value>(&msg)
             .ok()
@@ -159,7 +157,7 @@ pub fn req(body: &Body, provider: &mut Prov, tools: &[Tool], renderer: Renderer)
         bail!("api status {status}: \"{error}\"");
     }
 
-    handle_resp(resp, tools, renderer)
+    handle_resp(resp.into_body().into_reader(), tools, renderer)
 }
 
 pub fn complete(
@@ -189,12 +187,11 @@ pub fn complete(
         "messages": [{ "role": "user", "content": user }],
     }).to_string();
 
-    let resp = provider.add_headers(minreq::post(provider.api()))
-        .with_header("Accept", "application/json")
-        .with_body(json)
-        .send()?;
+    let resp = provider.add_headers(utils::http().post(provider.api()))
+        .header("Accept", "application/json")
+        .send(json)?;
 
-    serde_json::from_str::<Value>(resp.as_str()?)?
+    serde_json::from_str::<Value>(&resp.into_body().read_to_string()?)?
         .pointer("/content/0/text")
         .and_then(|v| v.as_str())
         .map(|s| s.trim().to_string())
@@ -271,15 +268,14 @@ pub struct Usage {
     pub output_tokens: u32,
 }
 
-fn handle_resp(resp: ResponseLazy, tools: &[Tool], renderer: Renderer) -> Result<Response> {
-    let mut reader = BufReader::new(resp);
+fn handle_resp(resp: BodyReader<'static>, tools: &[Tool], renderer: Renderer) -> Result<Response> {
+    let reader = Arc::new(Mutex::new(BufReader::new(resp)));
     let mut content = Vec::new();
 
-    let mut line = Vec::new();
     let mut cur = None;
     let mut json_buf = String::new();
 
-    let (stop_reason, usage) = loop {
+    let (stop_reason, usage) = 'out: loop {
         let mut finish = |interrupt: bool| -> Result<()> {
             let out = matches!(cur, Some(Content::Text { .. } | Content::Thinking { .. } | Content::ToolUse { .. }));
 
@@ -304,15 +300,34 @@ fn handle_resp(resp: ResponseLazy, tools: &[Tool], renderer: Renderer) -> Result
             Ok(())
         };
 
-        if agent::INTERRUPTED.load(Ordering::SeqCst) {
-            finish(true)?;
-            break (StopReason::Interrupt, None);
-        }
+        let (tx, rx) = mpsc::channel::<Result<Vec<u8>>>();
+        let r = reader.clone();
+        thread::spawn(move || {
+            let mut line = Vec::new();
+            let res = r.lock().unwrap().read_until(b'\n', &mut line);
+            let _ = tx.send(res.map(|_| line).map_err(anyhow::Error::from));
+        });
 
-        line.clear();
-        if reader.read_until(b'\n', &mut line)? == 0 {
-            bail!("stream ended before message end");
-        }
+        let line = loop {
+            if agent::INTERRUPTED.load(Ordering::SeqCst) {
+                finish(true)?;
+                break 'out (StopReason::Interrupt, None);
+            }
+
+            match rx.recv_timeout(Duration::from_millis(500)) {
+                Ok(Ok(line)) => {
+                    if line.is_empty() {
+                        bail!("stream ended before message end");
+                    } else {
+                        break line;
+                    }
+                }
+                Ok(Err(e)) => {
+                    bail!("{e}");
+                }
+                Err(_) => {}
+            }
+        };
 
         let text = String::from_utf8_lossy(&line);
         let Some(json) = text.strip_prefix("data: ") else {
@@ -381,6 +396,10 @@ fn handle_resp(resp: ResponseLazy, tools: &[Tool], renderer: Renderer) -> Result
             Event::Unknown => {}
         }
     };
+
+    if !matches!(stop_reason, StopReason::Interrupt) {
+        let _ = reader.lock().unwrap().read_to_end(&mut Vec::new());
+    }
 
     Ok(Response {
         content,

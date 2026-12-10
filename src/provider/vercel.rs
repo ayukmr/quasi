@@ -1,18 +1,22 @@
-use std::fs;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
 use crate::utils;
 use crate::{prompt, provider::Provider};
 use crate::render::Renderer;
 
+use std::fs;
+use std::sync::OnceLock;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
 use anyhow::{Result, bail, ensure};
-use minreq::Request;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
+use ureq::RequestBuilder;
+use ureq::typestate::WithBody;
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Vercel {
     key: String,
+    #[serde(skip, default)]
+    models: OnceLock<Vec<(String, String)>>,
 }
 
 #[derive(Deserialize)]
@@ -31,6 +35,21 @@ struct Model {
     tags: Vec<String>,
 }
 impl Model {
+    fn keep(&self) -> bool {
+        let suffix = self.id.rsplit_once('-').map_or("", |(_, l)| l);
+        let base = !["fast", "highspeed", "ultrafast", "batch"].contains(&suffix);
+
+        let new = SystemTime::now()
+            .duration_since(self.released)
+            .is_ok_and(|a| a <= Duration::from_hours(120 * 24));
+
+        self.kind == "language" &&
+            (self.zdr == "all" || self.zdr == "some") &&
+            self.tags.contains(&"tool-use".to_string()) &&
+            base &&
+            new
+    }
+
     fn pair(self) -> (String, String) {
         let short = self.id
             .rsplit_once('/')
@@ -54,60 +73,25 @@ impl Provider for Vercel {
         "https://ai-gateway.vercel.sh/v1/messages".to_string()
     }
     fn models(&self) -> Vec<(String, String)> {
-        let dir = utils::cache_dir();
-        let file = dir.join("vercel-cache.json");
-
-        fs::read_to_string(&file)
-            .or_else(|_| {
-                let json = minreq::get("https://ai-gateway.vercel.sh/v1/models")
-                    .send()
-                    .and_then(|r| r.as_str().map(str::to_string))
-                    .map_err(anyhow::Error::from);
-
-                if let Ok(ref j) = json {
-                    fs::create_dir_all(&dir)?;
-                    let _ = fs::write(file, j);
-                }
-                json
-            })
-            .ok()
-            .and_then(|j| serde_json::from_str::<Resp>(&j).ok())
-            .map(|r| {
-                r.data
-                    .into_iter()
-                    .filter(|m| {
-                        let suffix = m.id.rsplit_once('-').map_or("", |(_, l)| l);
-                        let base = !["fast", "highspeed", "ultrafast", "batch"].contains(&suffix);
-
-                        let new = SystemTime::now()
-                            .duration_since(m.released)
-                            .is_ok_and(|a| a <= Duration::from_hours(120 * 24));
-
-                        m.kind == "language" &&
-                            (m.zdr == "all" || m.zdr == "some") &&
-                            m.tags.contains(&"tool-use".to_string()) &&
-                            base &&
-                            new
-                    })
-                    .map(Model::pair)
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.models
+            .get_or_init(|| Self::read_models())
+            .clone()
     }
     fn default(&self) -> String {
-        "deepseek/deepseek-v4.1-flash-1017".to_string()
+        "alibaba/qwen4-max".to_string()
     }
     fn mini(&self) -> String {
         "deepseek/deepseek-v4-flash-0731".to_string()
     }
     fn provider_options(&self, fast: bool) -> Option<Value> {
-        Some(json!({
-            "gateway": {
-                "zeroDataRetention": true,
-                "sort": if fast { "tps" } else { "cost" },
-                "caching": "auto",
-            },
-        }))
+        let mut gateway = json!({
+            "zeroDataRetention": true,
+            "caching": "auto",
+        });
+        if fast {
+            gateway["sort"] = json!("tps");
+        }
+        Some(json!({ "gateway": gateway }))
     }
 
     fn setup(renderer: Renderer) -> Result<Self> {
@@ -122,19 +106,22 @@ impl Provider for Vercel {
                 Ok(s) => {
                     let key = s.trim();
 
-                    let check = minreq::get("https://ai-gateway.vercel.sh/v1/credits")
-                        .with_header("Authorization", format!("Bearer {key}"))
-                        .send()
+                    let check = utils::http().get("https://ai-gateway.vercel.sh/v1/credits")
+                        .header("Authorization", format!("Bearer {key}"))
+                        .call()
                         .map_err(anyhow::Error::from)
                         .and_then(|r| {
-                            ensure!(r.status_code == 200, "non-200 status code");
+                            ensure!(r.status() == 200, "non-200 status code");
                             Ok(())
                         });
 
                     if let Err(e) = check {
                         renderer.write_cross(&format!("checking key failed: {e}"));
                     } else {
-                        let config = Self { key: key.to_string() };
+                        let config = Self {
+                            key: key.to_string(),
+                            models: OnceLock::new(),
+                        };
                         let _ = config.save();
                         return Ok(config);
                     }
@@ -148,9 +135,44 @@ impl Provider for Vercel {
         Ok(())
     }
 
-    fn add_headers(&mut self, req: Request) -> Request {
+    fn add_headers(&mut self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         req
-            .with_header("Authorization", format!("Bearer {}", self.key))
-            .with_header("Content-Type", "application/json")
+            .header("Authorization", format!("Bearer {}", self.key))
+            .header("Content-Type", "application/json")
     }
+}
+
+impl Vercel {
+    fn read_models() -> Vec<(String, String)> {
+        let dir = utils::cache_dir();
+        let file = dir.join("vercel-cache.json");
+
+        let json = fs::read_to_string(&file)
+            .or_else(|_| {
+                let json = utils::http().get("https://ai-gateway.vercel.sh/v1/models")
+                    .call()
+                    .and_then(|r| r.into_body().read_to_string())
+                    .map_err(anyhow::Error::from);
+
+                if let Ok(ref j) = json {
+                    fs::create_dir_all(&dir)?;
+                    let _ = fs::write(file, j);
+                }
+                json
+            })
+            .ok();
+
+        let resp = json.and_then(|j| serde_json::from_str::<Resp>(&j).ok());
+
+        resp
+            .map(|r| {
+                r.data
+                    .into_iter()
+                    .filter(Model::keep)
+                    .map(Model::pair)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
 }

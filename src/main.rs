@@ -4,6 +4,7 @@ use quasi::provider::{Prov, Provider};
 use quasi::provider::anthropic::Anthropic;
 use quasi::render::{self, Renderer};
 
+use std::fs::ReadDir;
 use std::{env, fs, process, thread};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -56,34 +57,7 @@ fn main() -> Result<()> {
             "-c" if name.is_none() => {
                 let session = fs::read_dir(utils::state_dir())
                     .ok()
-                    .and_then(|entries| {
-                        entries
-                            .filter_map(|entry| {
-                                entry
-                                    .as_ref()
-                                    .ok()
-                                    .and_then(|e| {
-                                        let name = e
-                                            .file_name()
-                                            .to_string_lossy()
-                                            .strip_suffix(".json")
-                                            .map(str::to_string);
-
-                                        let time = e
-                                            .metadata()
-                                            .and_then(|m| m.modified())
-                                            .map(|m| m.elapsed().unwrap_or_default().as_secs())
-                                            .ok();
-
-                                        match (name, time) {
-                                            (Some(n), Some(t)) => Some((n, t)),
-                                            _ => None,
-                                        }
-                                    })
-                            })
-                            .min_by_key(|(_, elapsed)| *elapsed)
-                            .map(|(name, _)| name)
-                    })
+                    .and_then(latest_session)
                     .unwrap_or_else(|| {
                         renderer.write_cross("could not read state dir");
                         renderer.flush();
@@ -172,4 +146,33 @@ fn main() -> Result<()> {
     println!();
 
     Ok(())
+}
+
+fn latest_session(entries: ReadDir) -> Option<String> {
+    entries
+        .filter_map(|entry| {
+            entry
+                .as_ref()
+                .ok()
+                .and_then(|e| {
+                    let name = e
+                        .file_name()
+                        .to_string_lossy()
+                        .strip_suffix(".json")
+                        .map(str::to_string);
+
+                    let time = e
+                        .metadata()
+                        .and_then(|m| m.modified())
+                        .map(|m| m.elapsed().unwrap_or_default().as_secs())
+                        .ok();
+
+                    match (name, time) {
+                        (Some(n), Some(t)) => Some((n, t)),
+                        _ => None,
+                    }
+                })
+        })
+        .min_by_key(|(_, elapsed)| *elapsed)
+        .map(|(name, _)| name)
 }

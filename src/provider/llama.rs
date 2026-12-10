@@ -1,15 +1,21 @@
+use crate::utils;
 use crate::{prompt, provider::Provider};
 use crate::render::Renderer;
 
+use std::sync::OnceLock;
+
 use anyhow::{Result, bail, ensure};
-use minreq::Request;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use ureq::RequestBuilder;
+use ureq::typestate::WithBody;
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Llama {
     api: String,
     key: Option<String>,
+    #[serde(skip, default)]
+    models: OnceLock<Vec<(String, String)>>,
 }
 
 #[derive(Deserialize)]
@@ -41,13 +47,17 @@ impl Provider for Llama {
         format!("{}/v1/messages", self.api)
     }
     fn models(&self) -> Vec<(String, String)> {
-        minreq::get(format!("{}/models", self.api))
-            .send()
-            .ok()
-            .and_then(|r| r.as_str().map(str::to_string).ok())
-            .and_then(|j| serde_json::from_str::<Resp>(&j).ok())
-            .map(|r| r.data.into_iter().map(Model::pair).collect())
-            .unwrap_or_default()
+        self.models
+            .get_or_init(|| {
+                utils::http().get(format!("{}/models", self.api))
+                    .call()
+                    .ok()
+                    .and_then(|r| r.into_body().read_to_string().ok())
+                    .and_then(|j| serde_json::from_str::<Resp>(&j).ok())
+                    .map(|r| r.data.into_iter().map(Model::pair).collect())
+                    .unwrap_or_default()
+            })
+            .clone()
     }
     fn default(&self) -> String {
         self.models()[0].1.clone()
@@ -72,11 +82,11 @@ impl Provider for Llama {
                 Ok(s) => {
                     let api = s.trim().trim_end_matches('/').to_string();
 
-                    let check = minreq::get(format!("{api}/health"))
-                        .send()
+                    let check = utils::http().get(format!("{api}/health"))
+                        .call()
                         .map_err(anyhow::Error::from)
                         .and_then(|r| {
-                            ensure!(r.status_code == 200, "non-200 status code");
+                            ensure!(r.status() == 200, "non-200 status code");
                             Ok(())
                         });
 
@@ -101,12 +111,12 @@ impl Provider for Llama {
             if let Ok(s) = prompt::prompt(None, prefixes_key, &[], true) {
                 let key = s.trim().to_string();
 
-                let check = minreq::get(format!("{api}/props"))
-                    .with_header("Authorization", format!("Bearer {key}"))
-                    .send()
+                let check = utils::http().get(format!("{api}/props"))
+                    .header("Authorization", format!("Bearer {key}"))
+                    .call()
                     .map_err(anyhow::Error::from)
                     .and_then(|r| {
-                        ensure!(r.status_code == 200, "non-200 status code");
+                        ensure!(r.status() == 200, "non-200 status code");
                         Ok(())
                     });
 
@@ -120,7 +130,7 @@ impl Provider for Llama {
             }
         };
 
-        let config = Self { api, key };
+        let config = Self { api, key, models: OnceLock::new() };
         let _ = config.save();
         Ok(config)
     }
@@ -129,11 +139,11 @@ impl Provider for Llama {
         Ok(())
     }
 
-    fn add_headers(&mut self, req: Request) -> Request {
+    fn add_headers(&mut self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         if let Some(ref key) = self.key {
-            req.with_header("Authorization", format!("Bearer {}", key))
+            req.header("Authorization", format!("Bearer {}", key))
         } else {
             req
-        }.with_header("Content-Type", "application/json")
+        }.header("Content-Type", "application/json")
     }
 }

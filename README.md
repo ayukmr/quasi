@@ -18,7 +18,7 @@ Once set up with a provider, send a message...
 * `/provider <name>` - Switch between providers in the current session.
 * `/incognito` - Toggle automatic session saving.
 * `/yolo` - Skip confirmation prompts for dangerous tools.
-* `/fast` - Optimize for tokens/sec instead of cost.
+* `/fast` - Optimize for tokens/sec instead of the default ranking.
 * `/reload` - Reload custom Lua tools.
 * `/reauth` - Reauthenticate the current provider.
 * `/erase` - Erase the save file for the current session.

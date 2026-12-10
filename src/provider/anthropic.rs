@@ -1,4 +1,4 @@
-use crate::agent;
+use crate::{agent, utils};
 use crate::provider::Provider;
 use crate::render::{Renderer, StatusGuard};
 
@@ -9,11 +9,12 @@ use std::time::{Duration, SystemTime};
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use minreq::Request;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tiny_http::Response;
+use ureq::RequestBuilder;
+use ureq::typestate::WithBody;
 
 const CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 const SCOPES: &str = "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload";
@@ -101,14 +102,14 @@ impl Provider for Anthropic {
         Ok(())
     }
 
-    fn add_headers(&mut self, req: Request) -> Request {
+    fn add_headers(&mut self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         req
-            .with_header("Authorization", format!("Bearer {}", self.access))
-            .with_header("Anthropic-Version", "2023-06-01")
-            .with_header("Anthropic-Beta", "claude-code-20250219,oauth-2025-04-20")
-            .with_header("Content-Type", "application/json")
-            .with_header("User-Agent", "claude-cli/2.1.290")
-            .with_header("X-App", "cli")
+            .header("Authorization", format!("Bearer {}", self.access))
+            .header("Anthropic-Version", "2023-06-01")
+            .header("Anthropic-Beta", "claude-code-20250219,oauth-2025-04-20")
+            .header("Content-Type", "application/json")
+            .header("User-Agent", "claude-cli/2.1.290")
+            .header("X-App", "cli")
     }
 }
 
@@ -208,14 +209,13 @@ impl Anthropic {
             "refresh_token": &self.refresh,
         }).to_string();
 
-        let resp = minreq::post(TOKEN_URL)
-            .with_header("Content-Type", "application/json")
-            .with_header("Accept", "application/json")
-            .with_body(body)
-            .send()?;
+        let resp = utils::http().post(TOKEN_URL)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .send(body)?;
 
-        let json = resp.as_str()?;
-        *self = Self::from_api(json)?;
+        let json = resp.into_body().read_to_string()?;
+        *self = Self::from_api(&json)?;
 
         renderer.write_check("refreshed token");
 
@@ -234,14 +234,13 @@ impl Anthropic {
             "code_verifier": &pkce.verifier,
         }).to_string();
 
-        let resp = minreq::post(TOKEN_URL)
-            .with_header("Content-Type", "application/json")
-            .with_header("Accept", "application/json")
-            .with_body(body)
-            .send()?;
+        let resp = utils::http().post(TOKEN_URL)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .send(body)?;
 
-        let json = resp.as_str()?;
-        Self::from_api(json)
+        let json = resp.into_body().read_to_string()?;
+        Self::from_api(&json)
     }
 
     fn from_api(json: &str) -> Result<Self> {

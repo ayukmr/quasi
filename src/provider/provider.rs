@@ -1,15 +1,16 @@
-use std::fs;
-
 use crate::{handler, utils};
 use crate::provider::anthropic::Anthropic;
 use crate::provider::vercel::Vercel;
 use crate::provider::llama::Llama;
 use crate::render::Renderer;
 
+use std::fs;
+
 use anyhow::{Result, bail};
-use minreq::Request;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use ureq::RequestBuilder;
+use ureq::typestate::WithBody;
 
 pub enum Prov {
     Anthropic(Anthropic),
@@ -90,7 +91,7 @@ impl Prov {
     pub fn ensure(&mut self, renderer: Renderer) -> Result<()> {
         delegate!(self, ensure, renderer)
     }
-    pub fn add_headers(&mut self, req: Request) -> Request {
+    pub fn add_headers(&mut self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         delegate!(self, add_headers, req)
     }
 
@@ -127,7 +128,7 @@ pub trait Provider {
 
     fn setup(renderer: Renderer) -> Result<Self> where Self: Sized;
     fn ensure(&mut self, renderer: Renderer) -> Result<()>;
-    fn add_headers(&mut self, req: Request) -> Request;
+    fn add_headers(&mut self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody>;
 
     fn load() -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {
         let file = utils::provider_dir().join(format!("{}.json", Self::NAME));

@@ -1,6 +1,7 @@
 use crate::sse::Content;
 
 use std::os::fd::AsRawFd;
+use std::sync::OnceLock;
 use std::{env, io};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,19 @@ use std::process::{Command, Stdio};
 use nix::libc;
 use nix::pty::Winsize;
 use nix::sys::termios::{self, LocalFlags};
+use ureq::Agent;
+
+static AGENT: OnceLock<Agent> = OnceLock::new();
+
+pub fn http() -> &'static Agent {
+    AGENT
+        .get_or_init(|| {
+            Agent::config_builder()
+                .http_status_as_error(false)
+                .build()
+                .into()
+        })
+}
 
 fn home() -> PathBuf {
     PathBuf::from(env::var_os("HOME").unwrap())

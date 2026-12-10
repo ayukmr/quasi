@@ -181,10 +181,21 @@ struct State {
     queue: String,
 }
 
+#[derive(Clone)]
 pub enum Decision {
     Confirm,
     ConfirmAll,
     Deny(String),
+    DenyAll,
+}
+impl Decision {
+    pub fn deny_reason(&self) -> Option<&str> {
+        match self {
+            Decision::Deny(reason) => Some(reason),
+            Decision::DenyAll => Some("denied all"),
+            _ => None,
+        }
+    }
 }
 
 impl Renderer {
@@ -302,7 +313,7 @@ impl Renderer {
 
         utils::flush_input();
 
-        let first = format!("\x1b[31mallow {name}?⟩\x1b[0m ");
+        let first = format!("\x1b[31m{name}? [y/n/A/X/rzn]⟩\x1b[0m ");
         let cont = format!("\x1b[31m{}┃\x1b[0m ", " ".repeat(ansi_width::ansi_width(name) + 7));
 
         loop {
@@ -319,6 +330,8 @@ impl Renderer {
                     Decision::ConfirmAll
                 } else if lower == "n" || lower == "no" {
                     Decision::Deny("no reason given".to_string())
+                } else if ans == "X" || ans == "XALL" {
+                    Decision::DenyAll
                 } else {
                     Decision::Deny(ans.to_string())
                 };
