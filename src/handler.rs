@@ -6,83 +6,132 @@ use std::{env, fs};
 use std::sync::atomic::Ordering;
 use std::path::{Path, PathBuf};
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use regex::Regex;
 
-pub const THINKS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
+pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
 pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
-    if prompt == "/save" {
-        agent.save()?;
-        if let Some(ref save) = agent.save {
-            agent.renderer.write_check(&format!("saved to {save}"));
+    let split: Vec<&str> = prompt.split(' ').collect();
+
+    let cmd = split[0];
+    let rest = split.get(1).filter(|s| !s.trim().is_empty());
+
+    let no_arg = |cmd| -> Result<()> {
+        if rest.is_some() {
+            bail!("{cmd} takes no arguments");
         }
-    } else if let Some(name) = prompt.strip_prefix("/save ") {
-        agent.update_save(name)?;
-        agent.renderer.write_check(&format!("saved to {name}"));
-    } else if let Some(model) = prompt.strip_prefix("/model ") {
-        if let Some((_, full)) = agent.provider.models().into_iter().find(|(s, _)| s == model) {
-            agent.model = full.to_string();
-            agent.renderer.write_check(&format!("model set to {full}"));
-        } else {
-            agent.renderer.write_cross(&format!("invalid model id \"{model}\""));
+        Ok(())
+    };
+    let req_arg = |cmd| -> Result<&str> {
+        match rest {
+            Some(r) => Ok(r),
+            None => bail!("{cmd} requires an argument"),
         }
-    } else if let Some(think) = prompt.strip_prefix("/think ") {
-        if THINKS.contains(&think) {
-            agent.thinking = think.to_string();
-            agent.renderer.write_check(&format!("thinking set to {think}"));
-        } else {
-            agent.renderer.write_cross(&format!("invalid thinking level \"{think}\""));
+    };
+
+    match cmd {
+        "/save" if let Some(name) = rest => {
+            agent.update_save(name)?;
+            agent.renderer.write_check(&format!("saved to {name}"));
         }
-    } else if let Some(prov) = prompt.strip_prefix("/provider ") {
-        match Prov::from_str(prov, agent.renderer.clone()) {
-            Ok(p) => {
-                agent.swap_provider(p);
-                agent.renderer.write_check(&format!("provider swapped to {prov}"));
-            }
-            Err(e) => agent.renderer.write_cross(&format!("swapping failed: {e}")),
-        }
-    } else if prompt == "/incognito" {
-        agent.incognito = !agent.incognito;
-        if agent.incognito {
-            agent.renderer.write_check("incognito enabled");
-        } else {
-            agent.renderer.write_cross("incognito disabled");
-        }
-    } else if prompt == "/yolo" {
-        agent.yolo = !agent.yolo;
-        if agent.yolo {
-            agent.renderer.write_check("yolo enabled");
-        } else {
-            agent.renderer.write_cross("yolo disabled");
-        }
-    } else if prompt == "/fast" {
-        agent.fast = !agent.fast;
-        if agent.fast {
-            agent.renderer.write_check("fast mode enabled");
-        } else {
-            agent.renderer.write_cross("fast mode disabled");
-        }
-    } else if prompt == "/reload" {
-        agent.reload()?;
-        agent.renderer.write_check("reloaded tools");
-    } else if prompt == "/reauth" {
-        match agent.provider.setup(agent.renderer.clone()) {
-            Ok(p) => {
-                agent.provider = p;
-                agent.renderer.write_check(&format!("reauthed {}", agent.provider.name()));
-            }
-            Err(e) => agent.renderer.write_cross(&format!("reauthing failed: {e}")),
-        }
-    } else if prompt == "/erase" {
-        match agent.erase() {
-            Ok(_) => agent.renderer.write_check("erased save"),
-            Err(e) => agent.renderer.write_cross(&format!("erasing failed: {e}")),
-        }
-    } else {
-        agent.prompt(prompt)?;
-        if !agent.incognito && (agent.save.is_some() || !agent::INTERRUPTED.load(Ordering::SeqCst)) {
+        "/save" => {
             agent.save()?;
+            if let Some(ref save) = agent.save {
+                agent.renderer.write_check(&format!("saved to {save}"));
+            }
+        }
+        "/model" => {
+            let model = req_arg("/model")?;
+
+            if let Some((_, full)) = agent.provider.models().into_iter().find(|(s, _)| s == model) {
+                agent.model = full.to_string();
+                agent.renderer.write_check(&format!("model set to {full}"));
+            } else {
+                agent.renderer.write_cross(&format!("invalid model id \"{model}\""));
+            }
+        }
+        "/think" => {
+            let effort = req_arg("/provider")?;
+
+            if EFFORTS.contains(&effort) {
+                agent.thinking = effort.to_string();
+                agent.renderer.write_check(&format!("thinking set to {effort}"));
+            } else {
+                agent.renderer.write_cross(&format!("invalid thinking level \"{effort}\""));
+            }
+        }
+        "/provider" => {
+            let prov = req_arg("/provider")?;
+
+            match Prov::from_str(prov, agent.renderer.clone()) {
+                Ok(p) => {
+                    agent.swap_provider(p);
+                    agent.renderer.write_check(&format!("provider swapped to {prov}"));
+                }
+                Err(e) => agent.renderer.write_cross(&format!("swapping failed: {e}")),
+            }
+        }
+        "/incognito" => {
+            no_arg("/incognito")?;
+
+            agent.incognito = !agent.incognito;
+            if agent.incognito {
+                agent.renderer.write_check("incognito enabled");
+            } else {
+                agent.renderer.write_cross("incognito disabled");
+            }
+        }
+        "/yolo" => {
+            no_arg("/yolo")?;
+
+            agent.yolo = !agent.yolo;
+            if agent.yolo {
+                agent.renderer.write_check("yolo enabled");
+            } else {
+                agent.renderer.write_cross("yolo disabled");
+            }
+        }
+        "/fast" => {
+            no_arg("/fast")?;
+
+            agent.fast = !agent.fast;
+            if agent.fast {
+                agent.renderer.write_check("fast mode enabled");
+            } else {
+                agent.renderer.write_cross("fast mode disabled");
+            }
+        }
+        "/reload" => {
+            no_arg("/reload")?;
+
+            agent.reload()?;
+            agent.renderer.write_check("reloaded tools");
+        }
+        "/reauth" => {
+            no_arg("/reauth")?;
+
+            match agent.provider.setup(agent.renderer.clone()) {
+                Ok(p) => {
+                    agent.provider = p;
+                    agent.renderer.write_check(&format!("reauthed {}", agent.provider.name()));
+                }
+                Err(e) => agent.renderer.write_cross(&format!("reauthing failed: {e}")),
+            }
+        }
+        "/erase" => {
+            no_arg("/erase")?;
+
+            match agent.erase() {
+                Ok(_) => agent.renderer.write_check("erased save"),
+                Err(e) => agent.renderer.write_cross(&format!("erasing failed: {e}")),
+            }
+        }
+        _ => {
+            agent.prompt(prompt)?;
+            if !agent.incognito && (agent.save.is_some() || !agent::INTERRUPTED.load(Ordering::SeqCst)) {
+                agent.save()?;
+            }
         }
     }
 

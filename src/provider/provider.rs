@@ -99,7 +99,7 @@ impl Prov {
         vec![
             ("/save", None),
             ("/model", Some(self.models().into_iter().map(|(s, _)| s).collect())),
-            ("/think", Some(handler::THINKS.iter().map(|t| t.to_string()).collect())),
+            ("/think", Some(handler::EFFORTS.iter().map(|t| t.to_string()).collect())),
             ("/provider", Some(vec!["anthropic".to_string(), "vercel".to_string(), "llama".to_string()])),
             ("/incognito", None),
             ("/yolo", None),
