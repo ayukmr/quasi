@@ -322,9 +322,7 @@ fn handle_resp(resp: BodyReader<'static>, tools: &[Tool], renderer: Renderer) ->
                         break line;
                     }
                 }
-                Ok(Err(e)) => {
-                    bail!("{e}");
-                }
+                Ok(Err(e)) => bail!("{e}"),
                 Err(_) => {}
             }
         };

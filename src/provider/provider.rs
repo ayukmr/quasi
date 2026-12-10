@@ -4,7 +4,7 @@ use crate::provider::vercel::Vercel;
 use crate::provider::llama::Llama;
 use crate::render::Renderer;
 
-use std::fs;
+use std::{env, fs, process};
 
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
@@ -59,6 +59,22 @@ macro_rules! delegate_static_wrap {
 }
 
 impl Prov {
+    pub fn from_env(renderer: Renderer) -> Result<Self> {
+        let prov = Prov::from_str(
+            &env::var("QUASI_PROVIDER").unwrap_or("anthropic".to_string()),
+            renderer.clone()
+        );
+
+        match prov {
+            Ok(p) => Ok(p),
+            Err(e) => {
+                renderer.write_cross(&e.to_string());
+                renderer.flush();
+                process::exit(2);
+            }
+        }
+    }
+
     pub fn from_str(s: &str, renderer: Renderer) -> Result<Self> {
         let prov = match s {
             "anthropic" => Prov::Anthropic(Anthropic::get(renderer)?),

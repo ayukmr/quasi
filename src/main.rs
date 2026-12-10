@@ -1,7 +1,5 @@
 use quasi::{handler, prompt, utils};
 use quasi::agent::{self, Agent};
-use quasi::provider::{Prov, Provider};
-use quasi::provider::anthropic::Anthropic;
 use quasi::render::{self, Renderer};
 
 use std::fs::ReadDir;
@@ -33,21 +31,6 @@ fn main() -> Result<()> {
         }
     });
 
-    let provider = match env::var("QUASI_PROVIDER").as_deref() {
-        Ok(s) => {
-            let prov = Prov::from_str(s, renderer.clone());
-            match prov {
-                Ok(p) => p,
-                Err(e) => {
-                    renderer.write_cross(&e.to_string());
-                    renderer.flush();
-                    process::exit(2);
-                }
-            }
-        },
-        Err(_) => Prov::Anthropic(Anthropic::load()?),
-    };
-
     let mut name = None;
     let mut incognito = false;
 
@@ -76,9 +59,9 @@ fn main() -> Result<()> {
     }
 
     let mut agent: Agent = if let Some(name) = name {
-        Agent::load(provider, renderer.clone(), &name)
+        Agent::load(renderer.clone(), &name)
     } else {
-        Agent::new(provider, renderer.clone())
+        Agent::new(renderer.clone())
     }?;
     agent.incognito = incognito;
 

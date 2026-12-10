@@ -4,7 +4,7 @@ use crate::render::{Decision, Renderer, StatusGuard};
 use crate::sse::{self, Body, Content, Message, StrContent, OutputConfig, Role, StopReason, Thinking, Usage};
 use crate::tools::{self, Tool};
 
-use std::fs;
+use std::{env, fs};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result, bail};
@@ -49,10 +49,16 @@ pub struct AgentSave {
     thinking: String,
     messages: Vec<Message>,
     usage: Usage,
+    #[serde(default = "fallback_prov")]
+    provider: String,
+}
+fn fallback_prov() -> String {
+    env::var("QUASI_PROVIDER").unwrap_or("anthropic".to_string())
 }
 
 impl Agent {
-    pub fn new(provider: Prov, renderer: Renderer) -> Result<Agent> {
+    pub fn new(renderer: Renderer) -> Result<Agent> {
+        let provider = Prov::from_env(renderer.clone())?;
         let model = provider.default().to_string();
 
         Ok(Self {
@@ -70,12 +76,13 @@ impl Agent {
         })
     }
 
-    pub fn load(provider: Prov, renderer: Renderer, name: &str) -> Result<Self> {
+    pub fn load(renderer: Renderer, name: &str) -> Result<Self> {
         let file = utils::state_dir().join(format!("{name}.json"));
         let json = fs::read_to_string(file)?;
         let save: AgentSave = serde_json::from_str(&json)?;
 
         let tools = tools::tools(renderer.clone())?;
+        let provider = Prov::from_str(&save.provider, renderer.clone())?;
 
         let mut out = Vec::new();
         for msg in save.messages.iter().rev() {
@@ -139,6 +146,7 @@ impl Agent {
             thinking: self.thinking.clone(),
             messages: self.messages.clone(),
             usage: self.usage,
+            provider: self.provider.name().to_string(),
         };
 
         let name = self.save
