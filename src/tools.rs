@@ -112,9 +112,10 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
             "write",
             "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
             vec![
-                ("full", "string", "File path and content, formatted exactly as:\n{path}\n>>>\n{content}"),
+                ("path", "string", "Path to the file to write (relative or absolute)"),
+                ("content", "string", "Content to write to the file"),
             ],
-            vec!["full"],
+            vec!["path", "content"],
             true,
             Box::new(write),
             Box::new(render_write),
@@ -322,12 +323,8 @@ fn render_read(args: HashMap<String, Value>) -> Result<String> {
 }
 
 fn write(args: HashMap<String, Value>) -> Result<Vec<Content>> {
-    let full = str_arg(&args, "full")?;
-
-    let (raw, content) = full
-        .split_once("\n>>>\n")
-        .context("expected {path}\\n>>>\\n{content}")?;
-    let path = utils::expand_tilde(raw);
+    let path = utils::expand_tilde(&str_arg(&args, "path")?);
+    let content = str_arg(&args, "content")?;
 
     fs::create_dir_all(PathBuf::from(&path).parent().unwrap())?;
     fs::write(&path, content)?;
@@ -336,16 +333,8 @@ fn write(args: HashMap<String, Value>) -> Result<Vec<Content>> {
 }
 
 fn render_write(args: HashMap<String, Value>) -> Result<String> {
-    let full = str_arg(&args, "full")?;
-
-    let (raw, content) = full
-        .split_once("\n>>>\n")
-        .context("full: expected format {path}\\n>>>\\n{content}")?;
-
-    if raw.is_empty() || raw.contains('\n') {
-        bail!("full: path must be a single non-empty line");
-    }
-    let path = utils::expand_tilde(raw);
+    let path = utils::expand_tilde(&str_arg(&args, "path")?);
+    let content = str_arg(&args, "content")?;
 
     let syn = render::bat(&content, &["-n", "--file-name", &path.to_string_lossy()]);
 

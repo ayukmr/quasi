@@ -24,11 +24,11 @@ pub fn http() -> &'static Agent {
         })
 }
 
-fn home() -> PathBuf {
+pub fn home() -> PathBuf {
     PathBuf::from(env::var_os("HOME").unwrap())
 }
 
-fn config_dir() -> PathBuf {
+pub fn config_dir() -> PathBuf {
     home().join(".config/quasi")
 }
 
