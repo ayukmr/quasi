@@ -336,7 +336,7 @@ fn render_write(args: HashMap<String, Value>) -> Result<String> {
     let path = utils::expand_tilde(&str_arg(&args, "path")?);
     let content = str_arg(&args, "content")?;
 
-    let syn = render::bat(&content, &["-n", "--file-name", &path.to_string_lossy()]);
+    let syn = render::bat(&content, &["--file-name", &path.to_string_lossy()]);
 
     Ok(format!("\x1b[1mwriting\x1b[0m \x1b[36m{}\x1b[0m:\n{}", path.to_string_lossy(), syn))
 }
@@ -456,7 +456,7 @@ fn render_bash(args: HashMap<String, Value>) -> Result<String> {
     let fmt = render::bat(&command, &["-l", "bash"])
         .lines()
         .enumerate()
-        .map(|(i, l)| format!("\x1b[1m{}\x1b[0m {l}", if i == 0 { "$" } else { "  >" }))
+        .map(|(i, l)| format!("\x1b[1m{}\x1b[0m {l}", if i == 0 { "$" } else { ">" }))
         .collect::<Vec<_>>()
         .join("\n");
 
@@ -479,7 +479,7 @@ fn render_bash_unsafe(args: HashMap<String, Value>) -> Result<String> {
     let fmt = render::bat(&command, &["-l", "bash"])
         .lines()
         .enumerate()
-        .map(|(i, l)| format!("\x1b[1;31m{}\x1b[0m {l}", if i == 0 { "$" } else { "  >" }))
+        .map(|(i, l)| format!("\x1b[1;31m{}\x1b[0m {l}", if i == 0 { "$" } else { ">" }))
         .collect::<Vec<_>>()
         .join("\n");
 

@@ -58,7 +58,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
                 agent.thinking = effort.to_string();
                 agent.renderer.write_check(&format!("thinking set to {effort}"));
             } else {
-                agent.renderer.write_cross(&format!("invalid thinking level \"{effort}\""));
+                agent.renderer.write_cross(&format!("invalid thinking effort \"{effort}\""));
             }
         }
         "/provider" => {
@@ -214,8 +214,8 @@ pub fn highlight(full: &str, cmds: &[(&str, Option<Vec<String>>)]) -> String {
         .join("|");
 
     let mut hl = full.to_string();
-    hl = Regex::new(r"^#.*").unwrap().replace_all(&hl, "\x1b[2m$0\x1b[0m").to_string();
-    hl = Regex::new(r"(^|[^\w@/])(@[\w\-_.@~/]+)").unwrap().replace_all(&hl, "$1\x1b[36m$2\x1b[0m").to_string();
-    hl = Regex::new(&format!(r"^({cmds_or})")).unwrap().replace_all(&hl, "\x1b[33m$0\x1b[0m").to_string();
+    hl = Regex::new(r"^#.*").unwrap().replace_all(&hl, "\x1b[2m$0\x1b[22m").to_string();
+    hl = Regex::new(r"(^|[^\w@/])(@[\w\-_.@~/]+)").unwrap().replace_all(&hl, "$1\x1b[36m$2\x1b[39m").to_string();
+    hl = Regex::new(&format!(r"^({cmds_or})")).unwrap().replace_all(&hl, "\x1b[33m$0\x1b[39m").to_string();
     hl
 }

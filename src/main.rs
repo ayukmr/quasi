@@ -2,7 +2,7 @@ use quasi::{handler, prompt, utils};
 use quasi::agent::{self, Agent};
 use quasi::render::{self, Renderer};
 
-use std::fs::ReadDir;
+use std::fs::{DirEntry, ReadDir};
 use std::{env, fs, process, thread};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -115,13 +115,12 @@ fn main() -> Result<()> {
                 }
 
                 let res = handler::handle(&prompt, &mut agent);
-
                 if let Err(e) = res {
                     renderer.write_cross(&e.to_string());
                     renderer.set_status(None);
                 }
             }
-            _ => break,
+            Err(_) => break,
         }
     }
 
@@ -134,28 +133,27 @@ fn main() -> Result<()> {
 fn latest_session(entries: ReadDir) -> Option<String> {
     entries
         .filter_map(|entry| {
-            entry
-                .as_ref()
-                .ok()
-                .and_then(|e| {
-                    let name = e
-                        .file_name()
-                        .to_string_lossy()
-                        .strip_suffix(".json")
-                        .map(str::to_string);
-
-                    let time = e
-                        .metadata()
-                        .and_then(|m| m.modified())
-                        .map(|m| m.elapsed().unwrap_or_default().as_secs())
-                        .ok();
-
-                    match (name, time) {
-                        (Some(n), Some(t)) => Some((n, t)),
-                        _ => None,
-                    }
-                })
+            entry.as_ref().ok().and_then(entry_data)
         })
         .min_by_key(|(_, elapsed)| *elapsed)
         .map(|(name, _)| name)
+}
+
+fn entry_data(entry: &DirEntry) -> Option<(String, u64)> {
+    let name = entry
+        .file_name()
+        .to_string_lossy()
+        .strip_suffix(".json")
+        .map(str::to_string);
+
+    let time = entry
+        .metadata()
+        .and_then(|m| m.modified())
+        .map(|m| m.elapsed().unwrap_or_default().as_secs())
+        .ok();
+
+    match (name, time) {
+        (Some(n), Some(t)) => Some((n, t)),
+        _ => None,
+    }
 }

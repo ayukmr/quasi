@@ -74,21 +74,23 @@ pub fn tokens(n: u32) -> String {
 }
 
 pub fn prompt(s: &str) -> String {
-    indent(s, ("\x1b[35m┃\x1b[0m ", "\x1b[35m┃\x1b[0m "))
+    wrap(s, (None, "\x1b[35m┃\x1b[0m ", None))
 }
 
-pub fn indent(s: &str, prefixes: (&str, &str)) -> String {
-    let (start, cont) = prefixes;
+pub fn wrap(s: &str, prefixes: (Option<&str>, &str, Option<&str>)) -> String {
+    let cont = prefixes.1;
+    let start = prefixes.0.unwrap_or(cont);
+    let end = prefixes.2.unwrap_or(cont);
 
     let chars: Vec<char> = s.chars().collect();
     let mut iter = chars.iter().peekable();
     let mut out = Vec::new();
 
+    let esc = Regex::new(r"\x1b\[[0-9;]*m").unwrap();
+
     let cols = utils::size().0 - 1;
     let mut cur = String::new();
     let mut first = true;
-
-    let esc = Regex::new(r"\x1b\[[0-9;]*m").unwrap();
 
     while let Some(ch) = iter.peek() {
         let new = format!("{cur}{ch}");
@@ -98,11 +100,11 @@ pub fn indent(s: &str, prefixes: (&str, &str)) -> String {
         if ch != &&'\n' && fits {
             cur = new;
         } else {
-            let s = format!("{}{cur}", prefix);
-            out.push(s);
+            out.push(cur);
+            let last = out.last().unwrap();
 
-            let e = esc.find_iter(out.last().unwrap()).last().map(|m| m.as_str()).unwrap_or("");
-            cur = e.to_string();
+            let reset = last.find("\x1b[0m").map_or(0, |i| i + 1);
+            cur = esc.find_iter(&last[reset..]).map(|m| m.as_str()).collect::<Vec<_>>().join("");
 
             first = false;
         }
@@ -112,10 +114,27 @@ pub fn indent(s: &str, prefixes: (&str, &str)) -> String {
         }
     }
     if !cur.is_empty() || chars.last().is_some_and(|c| c == &'\n') {
-        out.push(format!("{}{cur}", if first { start } else { cont }));
+        out.push(cur);
     }
 
-    out.join("\n")
+    let len = out.len();
+
+    out
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            let prefix = if i == 0 {
+                start
+            } else if i == len - 1 {
+                end
+            } else {
+                cont
+            };
+
+            format!("{prefix}{l}\x1b[0m")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub fn rows(s: &str) -> usize {
@@ -124,7 +143,7 @@ pub fn rows(s: &str) -> usize {
 }
 
 pub fn thinking(full: &str) -> String {
-    let wrapped = indent(full, ("", ""));
+    let wrapped = wrap(full, (None, "", None));
     let lines: Vec<&str> = wrapped.split("\n").collect();
 
     let mut shown = lines[lines.len().saturating_sub(utils::size().1 / 3)..]
@@ -164,7 +183,7 @@ pub fn tool(name: &str, tool: Option<&Tool>, input: &HashMap<String, Value>) -> 
             |d| (d, false),
         );
 
-    (format!("◼ {s}"), fb)
+    (wrap(&s, (Some("◼ "), "┃ ", Some("┗ "))), fb)
 }
 
 #[derive(Clone)]

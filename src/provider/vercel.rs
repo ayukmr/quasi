@@ -84,13 +84,37 @@ impl Provider for Vercel {
         "deepseek/deepseek-v4-flash-0731".to_string()
     }
     fn provider_options(&self, fast: bool) -> Option<Value> {
-        Some(json!({
-            "gateway": {
-                "zeroDataRetention": true,
-                "caching": "auto",
-                "sort": if fast { "tps" } else { "cost" },
-            },
-        }))
+        let mut gateway = json!({
+            "zeroDataRetention": true,
+            "caching": "auto",
+            "only": [ // providers with proper tool calling
+                "anthropic",
+                "openai",
+                "google",
+                "azure",
+                "bedrock",
+                "alibaba",
+                "moonshotai",
+                "deepinfra",
+                "digitalocean",
+                "fireworks",
+                "inference-net",
+                "modal",
+                "morph",
+                "nebius",
+                "pareto",
+                "particle",
+                "relace",
+                "sail-research",
+                "togetherai",
+                "wafer",
+            ],
+        });
+        if fast {
+            gateway["sort"] = json!("tps");
+        }
+
+        Some(json!({ "gateway": gateway }))
     }
 
     fn setup(renderer: Renderer) -> Result<Self> {

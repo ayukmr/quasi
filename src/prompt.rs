@@ -76,19 +76,25 @@ impl Prompt {
         self.write_full();
 
         loop {
-            if !self.frame.is_empty() {
-                print!("\x1b[?2026h{}\x1b[?2026l", self.frame);
-                let _ = io::stdout().flush();
-                self.frame.clear();
-            }
+            self.flush();
 
             if unistd::read(io::stdin(), &mut byte).is_ok() {
                 let b = byte[0];
 
                 match b {
                     b'\x1b' => esc = Some("\x1b".to_string()),
+                    b'\x03' if !paste => {
+                        self.goto_end();
+
+                        self.full.clear();
+                        self.cursor = 0;
+
+                        self.write_full();
+                    }
                     b'\x04' if !paste => {
                         self.goto_end();
+                        self.flush();
+
                         let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig);
                         println!("\x1b[0 q\x1b[?2004l");
                         bail!("prompt cancelled by ^D");
@@ -99,6 +105,8 @@ impl Prompt {
                         }
 
                         self.goto_end();
+                        self.flush();
+
                         let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig);
                         println!("\x1b[0 q\x1b[?2004l\n\r\x1b[J\x1b[A");
 
@@ -222,6 +230,14 @@ impl Prompt {
         }
     }
 
+    fn flush(&mut self) {
+        if !self.frame.is_empty() {
+            print!("\x1b[?2026h{}\x1b[?2026l", self.frame);
+            let _ = io::stdout().flush();
+            self.frame.clear();
+        }
+    }
+
     fn cursor_idx(&self) -> usize {
         self.full
             .grapheme_indices(true)
@@ -234,7 +250,7 @@ impl Prompt {
         let cols = utils::size().0;
 
         let idx = self.cursor_idx();
-        let indent = render::indent(&self.full[..idx], (&self.prefixes.0, &self.prefixes.1));
+        let indent = render::wrap(&self.full[..idx], (Some(&self.prefixes.0), &self.prefixes.1, None));
 
         let rows = render::rows(&indent);
         let pos = ansi_width::ansi_width(indent.split("\n").last().unwrap()) % cols;
@@ -272,7 +288,7 @@ impl Prompt {
         let indent = if hl.is_empty() {
             self.prefixes.0.to_string()
         } else {
-            render::indent(&hl, (&self.prefixes.0, &self.prefixes.1))
+            render::wrap(&hl, (Some(&self.prefixes.0), &self.prefixes.1, None))
         };
         let rows_full = render::rows(&indent);
 
@@ -300,7 +316,7 @@ impl Prompt {
     }
 
     fn goto_end(&mut self) {
-        let old = render::rows(&render::indent(&self.full, (&self.prefixes.0, &self.prefixes.1)));
+        let old = render::rows(&render::wrap(&self.full, (Some(&self.prefixes.0), &self.prefixes.1, None)));
         let now = self.cursor_pos().1;
         let down = old - now;
 

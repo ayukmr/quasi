@@ -91,7 +91,7 @@ pub enum Content {
     Document { source: FileSource },
     Thinking {
         thinking: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         signature: String,
     },
     RedactedThinking { data: String },
