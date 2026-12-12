@@ -4,7 +4,7 @@ Tiny handwritten Anthropic-format harness.
 
 ## Usage
 
-Run `qsi`. Quasi defaults to its Anthropic endpoint, which will open a browser to authenticate.
+Run `qsi`. Quasi defaults to the Anthropic provider, which will open a browser to authenticate.
 
 Once set up with a provider, send a message...
 ```
