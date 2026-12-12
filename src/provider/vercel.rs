@@ -1,5 +1,5 @@
-use crate::utils;
-use crate::{prompt, provider::Provider};
+use crate::{prompt, utils};
+use crate::provider::Provider;
 use crate::render::Renderer;
 
 use std::fs;
@@ -23,12 +23,14 @@ pub struct Vercel {
 struct Resp {
     data: Vec<Model>,
 }
+fn from_secs<'de, D>(d: D) -> Result<SystemTime, D::Error> where D: Deserializer<'de> {
+    u64::deserialize(d).map(|n| UNIX_EPOCH + Duration::from_secs(n))
+}
 #[derive(Deserialize)]
 struct Model {
     id: String,
     #[serde(rename = "type")]
     kind: String,
-    zdr: String,
     #[serde(deserialize_with = "from_secs")]
     released: SystemTime,
     #[serde(default)]
@@ -43,11 +45,7 @@ impl Model {
             .duration_since(self.released)
             .is_ok_and(|a| a <= Duration::from_hours(120 * 24));
 
-        self.kind == "language" &&
-            (self.zdr == "all" || self.zdr == "some") &&
-            self.tags.contains(&"tool-use".to_string()) &&
-            base &&
-            new
+        self.kind == "language" && self.tags.contains(&"tool-use".to_string()) && base && new
     }
 
     fn pair(self) -> (String, String) {
@@ -60,9 +58,6 @@ impl Model {
         (short, self.id)
     }
 }
-fn from_secs<'de, D>(d: D) -> Result<SystemTime, D::Error> where D: Deserializer<'de> {
-    u64::deserialize(d).map(|n| UNIX_EPOCH + Duration::from_secs(n))
-}
 
 impl Provider for Vercel {
     const NAME: &str = "vercel";
@@ -74,7 +69,7 @@ impl Provider for Vercel {
     }
     fn models(&self) -> Vec<(String, String)> {
         self.models
-            .get_or_init(|| Self::read_models())
+            .get_or_init(Self::read_models)
             .clone()
     }
     fn default(&self) -> String {
@@ -83,44 +78,11 @@ impl Provider for Vercel {
     fn mini(&self) -> String {
         "deepseek/deepseek-v4-flash-0731".to_string()
     }
-    fn provider_options(&self, fast: bool) -> Option<Value> {
-        let mut gateway = json!({
-            "zeroDataRetention": true,
-            "caching": "auto",
-            "only": [ // providers with proper tool calling
-                "anthropic",
-                "openai",
-                "google",
-                "azure",
-                "bedrock",
-                "alibaba",
-                "moonshotai",
-                "deepinfra",
-                "digitalocean",
-                "fireworks",
-                "inference-net",
-                "modal",
-                "morph",
-                "nebius",
-                "pareto",
-                "particle",
-                "relace",
-                "sail-research",
-                "togetherai",
-                "wafer",
-            ],
-        });
-        if fast {
-            gateway["sort"] = json!("tps");
-        }
-
-        Some(json!({ "gateway": gateway }))
-    }
 
     fn setup(renderer: Renderer) -> Result<Self> {
         let prefixes = (
-            "vercel token⟩ ",
-            "            ┃ ",
+            "vercel key⟩ ",
+            "          ┃ ",
         );
 
         loop {
@@ -158,10 +120,19 @@ impl Provider for Vercel {
         Ok(())
     }
 
-    fn add_headers(&mut self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
+    fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         req
             .header("Authorization", format!("Bearer {}", self.key))
             .header("Content-Type", "application/json")
+    }
+
+    fn add_fields(&self, body: &mut Value, fast: bool) {
+        let mut gateway = json!({ "caching": "auto" });
+        if fast {
+            gateway["sort"] = json!("tps");
+        }
+
+        body["providerOptions"] = json!({ "gateway": gateway });
     }
 }
 
@@ -197,5 +168,4 @@ impl Vercel {
             })
             .unwrap_or_default()
     }
-
 }

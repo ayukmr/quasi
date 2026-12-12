@@ -1,12 +1,11 @@
-use crate::utils;
-use crate::{prompt, provider::Provider};
+use crate::{prompt, utils};
+use crate::provider::Provider;
 use crate::render::Renderer;
 
 use std::sync::OnceLock;
 
 use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use ureq::RequestBuilder;
 use ureq::typestate::WithBody;
 
@@ -64,9 +63,6 @@ impl Provider for Llama {
     }
     fn mini(&self) -> String {
         self.models()[0].1.clone()
-    }
-    fn provider_options(&self, _fast: bool) -> Option<Value> {
-        None
     }
 
     fn setup(renderer: Renderer) -> Result<Self> {
@@ -139,7 +135,7 @@ impl Provider for Llama {
         Ok(())
     }
 
-    fn add_headers(&mut self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
+    fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         if let Some(ref key) = self.key {
             req.header("Authorization", format!("Bearer {}", key))
         } else {

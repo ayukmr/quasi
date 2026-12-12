@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 pub static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
@@ -248,7 +249,7 @@ impl Agent {
         Ok(())
     }
 
-    fn body(&self) -> Body {
+    fn body(&self, add_cache: bool) -> Value {
         let sys = Content::Text { text: SYSTEM.to_string(), cache_control: None };
         let system = if let Some(psys) = self.provider.system() {
             vec![
@@ -259,7 +260,7 @@ impl Agent {
             vec![sys]
         };
 
-        Body {
+        let mut body = Body {
             model: self.model.clone(),
             max_tokens: 65_536,
             stream: true,
@@ -273,8 +274,14 @@ impl Agent {
             output_config: OutputConfig {
                 effort: self.thinking.clone(),
             },
-            provider_options: self.provider.provider_options(self.fast),
+        };
+        if add_cache {
+            body.add_cache();
         }
+
+        let mut val = serde_json::to_value(body).unwrap();
+        self.provider.add_fields(&mut val, self.fast);
+        val
     }
 
     fn rewind(&mut self) {
@@ -306,7 +313,7 @@ impl Agent {
             }
 
             let resp = sse::req(
-                &self.body().add_cache(),
+                &self.body(true),
                 &mut self.provider,
                 &self.tools,
                 self.renderer.clone(),

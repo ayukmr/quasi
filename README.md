@@ -34,6 +34,7 @@ Sessions can be resumed using `qsi -c` (last session) or `qsi <name>` (specific 
 Quasi currently works with three providers:
 * `anthropic`: Anthropic API using OAuth.
 * `vercel`: Vercel AI Gateway API using a key.
+* `openrouter`: OpenRouter API using a key.
 * `llama`: Local llama.cpp server with optional authentication.
 
 A provider can be chosen by setting `QUASI_PROVIDER` or using `/provider`.

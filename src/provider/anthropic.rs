@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use tiny_http::Response;
 use ureq::RequestBuilder;
@@ -81,9 +81,6 @@ impl Provider for Anthropic {
     fn mini(&self) -> String {
         "claude-haiku-5-5".to_string()
     }
-    fn provider_options(&self, _fast: bool) -> Option<Value> {
-        None
-    }
 
     fn setup(renderer: Renderer) -> Result<Self> {
         Self::from_login(renderer)
@@ -102,7 +99,7 @@ impl Provider for Anthropic {
         Ok(())
     }
 
-    fn add_headers(&mut self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
+    fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         req
             .header("Authorization", format!("Bearer {}", self.access))
             .header("Anthropic-Version", "2023-06-01")
@@ -245,7 +242,7 @@ impl Anthropic {
 
     fn from_api(json: &str) -> Result<Self> {
         let creds: Credentials = serde_json::from_str(json)
-            .with_context(|| format!("failed to parse {json}"))?;
+            .with_context(|| format!("failed to parse {}", json.trim()))?;
 
         Ok(Self {
             access: creds.access_token,

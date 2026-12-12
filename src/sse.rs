@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::sync::atomic::Ordering;
 
 use anyhow::{Context, Result, bail};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use ureq::BodyReader;
 
@@ -22,12 +22,10 @@ pub struct Body {
     pub messages: Vec<Message>,
     pub thinking: Thinking,
     pub output_config: OutputConfig,
-    #[serde(skip_serializing_if = "Option::is_none", rename = "providerOptions")]
-    pub provider_options: Option<Value>,
 }
 
 impl Body {
-    pub fn add_cache(mut self) -> Self {
+    pub fn add_cache(&mut self) {
         for msg in self.messages.iter_mut().rev() {
             if matches!(msg.role, Role::User) {
                 let Some(last) = msg.content.last_mut() else {
@@ -46,7 +44,6 @@ impl Body {
                 }
             }
         }
-        self
     }
 }
 
@@ -88,7 +85,6 @@ pub enum Content {
     Document { source: FileSource },
     Thinking {
         thinking: String,
-        #[serde(default, skip_serializing_if = "String::is_empty")]
         signature: String,
     },
     RedactedThinking { data: String },
@@ -131,7 +127,7 @@ pub struct FileSource {
     pub data: String,
 }
 
-pub fn req(body: &Body, provider: &mut Prov, tools: &[Tool], renderer: Renderer) -> Result<Response> {
+pub fn req(body: &Value, provider: &mut Prov, tools: &[Tool], renderer: Renderer) -> Result<Response> {
     provider.ensure(renderer.clone())?;
 
     let _guard = StatusGuard::new(renderer.clone());
@@ -265,15 +261,20 @@ pub struct Response {
     pub usage: Usage,
 }
 
+fn null_default<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::deserialize(d)?.unwrap_or_default())
+}
 #[derive(Copy, Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Usage {
-    #[serde(default)]
     pub input_tokens: u32,
-    #[serde(default)]
+    #[serde(deserialize_with = "null_default")]
     pub cache_creation_input_tokens: u32,
-    #[serde(default)]
+    #[serde(deserialize_with = "null_default")]
     pub cache_read_input_tokens: u32,
-    #[serde(default)]
     pub output_tokens: u32,
 }
 
@@ -293,7 +294,7 @@ fn handle_resp(resp: BodyReader<'static>, tools: &[Tool], renderer: Renderer) ->
                 if let Content::ToolUse { name, input, .. } = &mut c {
                     if !json_buf.is_empty() {
                         *input = serde_json::from_str(&json_buf)
-                            .with_context(|| format!("failed to parse {json_buf}"))?;
+                            .with_context(|| format!("failed to parse {}", json_buf.trim()))?;
                     }
 
                     let tool = tools.iter().find(|t| &t.name == name);
@@ -332,7 +333,7 @@ fn handle_resp(resp: BodyReader<'static>, tools: &[Tool], renderer: Renderer) ->
         };
 
         let event: Event = serde_json::from_str(json)
-            .with_context(|| format!("failed to parse {json}"))?;
+            .with_context(|| format!("failed to parse {}", json.trim()))?;
 
         match event {
             Event::ContentBlockStart { content_block } => {
@@ -373,7 +374,7 @@ fn handle_resp(resp: BodyReader<'static>, tools: &[Tool], renderer: Renderer) ->
 
                         if !json_buf.is_empty() && let Some(ref c) = cur && let Content::ToolUse { name, .. } = c && let Some(tool) = tools.iter().find(|t| &t.name == name) {
                             let input = serde_json::from_str(&partial_json_fixer::fix_json(&json_buf))
-                                .with_context(|| format!("failed to parse {json_buf}"))?;
+                                .with_context(|| format!("failed to parse {}", json_buf.trim()))?;
 
                             let (render, fallback) = render::tool(name, Some(tool), &input);
                             if !fallback {

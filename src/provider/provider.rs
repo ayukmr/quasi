@@ -1,6 +1,7 @@
 use crate::{handler, utils};
 use crate::provider::anthropic::Anthropic;
 use crate::provider::vercel::Vercel;
+use crate::provider::openrouter::OpenRouter;
 use crate::provider::llama::Llama;
 use crate::render::Renderer;
 
@@ -15,6 +16,7 @@ use ureq::typestate::WithBody;
 pub enum Prov {
     Anthropic(Anthropic),
     Vercel(Vercel),
+    OpenRouter(OpenRouter),
     Llama(Llama),
 }
 
@@ -23,17 +25,8 @@ macro_rules! delegate {
         match $self {
             Prov::Anthropic(p) => p.$f($($arg),*),
             Prov::Vercel(p) => p.$f($($arg),*),
+            Prov::OpenRouter(p) => p.$f($($arg),*),
             Prov::Llama(p) => p.$f($($arg),*),
-        }
-    };
-}
-
-macro_rules! delegate_static {
-    ($self:ident, $f:ident $(, $arg:ident)*) => {
-        match $self {
-            Prov::Anthropic(_) => Anthropic::$f($($arg),*),
-            Prov::Vercel(_) => Vercel::$f($($arg),*),
-            Prov::Llama(_) => Llama::$f($($arg),*),
         }
     };
 }
@@ -43,6 +36,7 @@ macro_rules! delegate_const {
         match $self {
             Prov::Anthropic(_) => Anthropic::$c,
             Prov::Vercel(_) => Vercel::$c,
+            Prov::OpenRouter(_) => OpenRouter::$c,
             Prov::Llama(_) => Llama::$c,
         }
     };
@@ -53,6 +47,7 @@ macro_rules! delegate_static_wrap {
         match $self {
             Prov::Anthropic(_) => Anthropic::$f($($arg),*).map(|p| Prov::Anthropic(p)),
             Prov::Vercel(_) => Vercel::$f($($arg),*).map(|p| Prov::Vercel(p)),
+            Prov::OpenRouter(_) => OpenRouter::$f($($arg),*).map(|p| Prov::OpenRouter(p)),
             Prov::Llama(_) => Llama::$f($($arg),*).map(|p| Prov::Llama(p)),
         }
     };
@@ -79,6 +74,7 @@ impl Prov {
         let prov = match s {
             "anthropic" => Prov::Anthropic(Anthropic::get(renderer)?),
             "vercel" => Prov::Vercel(Vercel::get(renderer)?),
+            "openrouter" => Prov::OpenRouter(OpenRouter::get(renderer)?),
             "llama" => Prov::Llama(Llama::get(renderer)?),
             _ => bail!("invalid provider \"{s}\""),
         };
@@ -99,7 +95,6 @@ impl Prov {
     pub fn models(&self) -> Vec<(String, String)> { delegate!(self, models) }
     pub fn default(&self) -> String { delegate!(self, default) }
     pub fn mini(&self) -> String { delegate!(self, mini) }
-    pub fn provider_options(&self, fast: bool) -> Option<Value> { delegate!(self, provider_options, fast) }
 
     pub fn setup(&mut self, renderer: Renderer) -> Result<Self> {
         delegate_static_wrap!(self, setup, renderer)
@@ -107,8 +102,11 @@ impl Prov {
     pub fn ensure(&mut self, renderer: Renderer) -> Result<()> {
         delegate!(self, ensure, renderer)
     }
-    pub fn add_headers(&mut self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
+    pub fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         delegate!(self, add_headers, req)
+    }
+    pub fn add_fields(&self, body: &mut Value, fast: bool) {
+        delegate!(self, add_fields, body, fast)
     }
 
     pub fn cmds(&self) -> Vec<(&str, Option<Vec<String>>)> {
@@ -116,7 +114,7 @@ impl Prov {
             ("/save", None),
             ("/model", Some(self.models().into_iter().map(|(s, _)| s).collect())),
             ("/think", Some(handler::EFFORTS.iter().map(|t| t.to_string()).collect())),
-            ("/provider", Some(vec!["anthropic".to_string(), "vercel".to_string(), "llama".to_string()])),
+            ("/provider", Some(vec!["anthropic".to_string(), "vercel".to_string(), "openrouter".to_string(), "llama".to_string()])),
             ("/incognito", None),
             ("/yolo", None),
             ("/fast", None),
@@ -136,7 +134,6 @@ pub trait Provider {
     fn models(&self) -> Vec<(String, String)>;
     fn default(&self) -> String;
     fn mini(&self) -> String;
-    fn provider_options(&self, fast: bool) -> Option<Value>;
 
     fn get(renderer: Renderer) -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {
         Self::load().or_else(|_| Self::setup(renderer))
@@ -144,7 +141,9 @@ pub trait Provider {
 
     fn setup(renderer: Renderer) -> Result<Self> where Self: Sized;
     fn ensure(&mut self, renderer: Renderer) -> Result<()>;
-    fn add_headers(&mut self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody>;
+
+    fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> { req }
+    fn add_fields(&self, _body: &mut Value, _fast: bool) {}
 
     fn load() -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {
         let file = utils::provider_dir().join(format!("{}.json", Self::NAME));
