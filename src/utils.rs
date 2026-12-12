@@ -1,27 +1,33 @@
 use crate::sse::Content;
 
+use std::{env, io, mem};
 use std::os::fd::AsRawFd;
-use std::sync::OnceLock;
-use std::{env, io};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{LazyLock, Mutex};
 
 use nix::libc;
 use nix::pty::Winsize;
 use nix::sys::termios::{self, LocalFlags};
 use ureq::Agent;
 
-static AGENT: OnceLock<Agent> = OnceLock::new();
+static AGENT: LazyLock<Mutex<Agent>> = LazyLock::new(|| Mutex::new(build()));
 
-pub fn http() -> &'static Agent {
-    AGENT
-        .get_or_init(|| {
-            Agent::config_builder()
-                .http_status_as_error(false)
-                .build()
-                .into()
-        })
+pub fn build() -> Agent {
+    Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into()
+}
+
+pub fn http() -> Agent {
+    AGENT.lock().unwrap().clone()
+}
+
+pub fn abort_http() {
+    let old = mem::replace(&mut *AGENT.lock().unwrap(), build());
+    old.shutdown();
 }
 
 pub fn home() -> PathBuf {

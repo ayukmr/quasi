@@ -317,8 +317,8 @@ fn render_read(args: HashMap<String, Value>) -> Result<String> {
     Ok(format!(
         "\x1b[1mreading\x1b[0m \x1b[36m{}\x1b[0m{}{}",
         path.to_string_lossy(),
-        offset.map_or(String::new(), |o| format!(" @ {o}")),
-        limit.map_or(String::new(), |l| format!(" (limit: {l})")),
+        offset.map_or_default(|o| format!(" @ {o}")),
+        limit.map_or_default(|l| format!(" (limit: {l})")),
     ))
 }
 

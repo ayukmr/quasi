@@ -36,7 +36,7 @@ struct Model {
 }
 impl Model {
     fn keep(&self) -> bool {
-        let suffix = self.id.rsplit_once('-').map_or("", |(_, l)| l);
+        let suffix = self.id.rsplit_once('-').map_or_default(|(_, l)| l);
         let base = !["fast", "highspeed", "ultrafast", "batch"].contains(&suffix);
 
         let new = SystemTime::now()

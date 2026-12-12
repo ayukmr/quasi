@@ -7,6 +7,7 @@ use std::os::unix::process::CommandExt;
 use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 use regex::Regex;
 use serde_json::Value;
@@ -191,10 +192,10 @@ pub struct Renderer {
     state: Arc<Mutex<State>>,
 }
 
-#[derive(Default)]
 struct State {
     t: usize,
     status: Option<String>,
+    start: Instant,
     fresh: bool,
     last: String,
     queue: String,
@@ -220,7 +221,14 @@ impl Decision {
 impl Renderer {
     pub fn new() -> Self {
         Self {
-            state: Arc::new(Mutex::new(State::default())),
+            state: Arc::new(Mutex::new(State {
+                t: 0,
+                status: None,
+                start: Instant::now(),
+                fresh: false,
+                last: String::new(),
+                queue: String::new(),
+            })),
         }
     }
 
@@ -246,6 +254,7 @@ impl Renderer {
         }
 
         state.status = status.map(str::to_string);
+        state.start = Instant::now();
     }
 
     pub fn write_full(&self, full: &str) {
@@ -306,9 +315,12 @@ impl Renderer {
             if let Some(status) = &state.status {
                 state.t = (state.t + 1) % 30;
 
+                let elapsed = state.start.elapsed();
+
                 let line = format!(
-                    "\x1b[35m{}\x1b[0m {status}...",
-                    if state.t / 15 == 1 { " " } else { "•" },
+                    "\x1b[35m{}\x1b[0m {status}... \x1b[2m({}s)\x1b[0m",
+                    if (elapsed.as_millis() % 1000) / 500 == 1 { " " } else { "•" },
+                    elapsed.as_secs(),
                 );
                 state.queue += &format!("\r\x1b[2K{line}");
 
@@ -333,7 +345,7 @@ impl Renderer {
         utils::flush_input();
 
         let first = format!("\x1b[31m{name}? [y/n/A/X/rzn]⟩\x1b[0m ");
-        let cont = format!("\x1b[31m{}┃\x1b[0m ", " ".repeat(ansi_width::ansi_width(name) + 7));
+        let cont = format!("\x1b[31m{}┃\x1b[0m ", " ".repeat(ansi_width::ansi_width(&first) - 2));
 
         loop {
             if let Ok(s) = prompt::prompt(None, (first.as_str(), cont.as_str()), &[], false) {
