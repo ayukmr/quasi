@@ -64,7 +64,7 @@ impl Model {
 
 impl Provider for OpenRouter {
     const NAME: &str = "openrouter";
-    const SYMBOL: &str = "\x1b[38;5;191m󰺠\x1b[0m";
+    const SYMBOL: &str = "\x1b[38;5;191m\x1b[0m";
     const SYSTEM: Option<&str> = None;
 
     fn api(&self) -> String {
