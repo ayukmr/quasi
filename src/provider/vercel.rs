@@ -125,7 +125,7 @@ impl Provider for Vercel {
 
         loop {
             renderer.flush();
-            match prompt::prompt(None, prefixes, &[], false) {
+            match prompt::prompt(None, None, prefixes, &[], false) {
                 Ok(s) => {
                     let key = s.trim();
 

@@ -69,6 +69,7 @@ fn main() -> Result<()> {
     agent.incognito = incognito;
 
     utils::set_echo(false);
+    let mut first = true;
 
     loop {
         renderer.reset();
@@ -109,7 +110,13 @@ fn main() -> Result<()> {
             },
             render::tokens(agent.usage.output_tokens),
         );
-        let readline = prompt::prompt(Some(&line), ("\x1b[35m┃\x1b[0m ", "\x1b[35m┃\x1b[0m "), &agent.provider.cmds(), false);
+        let readline = prompt::prompt(
+            Some(&line),
+            first.then_some("prompt or command..."),
+            ("\x1b[35m┃\x1b[0m ", "\x1b[35m┃\x1b[0m "),
+            &agent.provider.cmds(),
+            false,
+        );
 
         match readline {
             Ok(prompt) => {
@@ -125,6 +132,7 @@ fn main() -> Result<()> {
             }
             Err(_) => break,
         }
+        first = false;
     }
 
     utils::set_echo(true);

@@ -9,15 +9,17 @@ use unicode_segmentation::UnicodeSegmentation;
 
 pub fn prompt(
     status: Option<&str>,
+    placeholder: Option<&str>,
     prefixes: (&str, &str),
     cmds: &[(&str, Option<Vec<String>>)],
     allow_empty: bool,
 ) -> Result<String> {
-    Prompt::new(status, prefixes, cmds, allow_empty).prompt()
+    Prompt::new(status, placeholder, prefixes, cmds, allow_empty).prompt()
 }
 
 struct Prompt {
     status: Option<String>,
+    placeholder: Option<String>,
     prefixes: (String, String),
     cmds: Vec<(String, Option<Vec<String>>)>,
     allow_empty: bool,
@@ -33,11 +35,13 @@ struct Prompt {
 impl Prompt {
     pub fn new(
         status: Option<&str>,
+        placeholder: Option<&str>,
         prefixes: (&str, &str),
         cmds: &[(&str, Option<Vec<String>>)],
         allow_empty: bool,
     ) -> Self {
         let status = status.map(str::to_string);
+        let placeholder = placeholder.map(str::to_string);
         let prefixes = (prefixes.0.to_string(), prefixes.1.to_string());
         let cmds = cmds
             .iter()
@@ -46,6 +50,7 @@ impl Prompt {
 
         Self {
             status,
+            placeholder,
             prefixes,
             cmds,
             allow_empty,
@@ -71,7 +76,7 @@ impl Prompt {
         let mut esc: Option<String> = None;
         let mut paste = false;
 
-        print!("\x1b[6 q\x1b[?2004h");
+        print!("\x1b[?25h\x1b[6 q\x1b[?2004h");
         let _ = io::stdout().flush();
         self.write_full();
 
@@ -96,7 +101,7 @@ impl Prompt {
                         self.flush();
 
                         let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig);
-                        println!("\x1b[0 q\x1b[?2004l");
+                        println!("\x1b[?25l\x1b[?2004l");
                         bail!("prompt cancelled by ^D");
                     }
                     b'\x0d' if !paste => {
@@ -108,7 +113,7 @@ impl Prompt {
                         self.flush();
 
                         let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig);
-                        println!("\x1b[0 q\x1b[?2004l\n\r\x1b[J\x1b[A");
+                        println!("\x1b[?25l\x1b[?2004l\n\r\x1b[J\x1b[A");
 
                         return Ok(self.full.clone());
                     }
@@ -305,10 +310,20 @@ impl Prompt {
 
         let up = render::rows(&self.old[line_start..]) - 1;
 
+        let placeholder = if self.full.is_empty() {
+            self.placeholder.as_deref().map_or_default(|p| {
+                let up = render::rows(p) - 1;
+                format!("\x1b[2;3m{p}\x1b[0m{}", if up > 0 { format!("\x1b[{up}A") } else { String::new() })
+            })
+        } else {
+            String::new()
+        };
+
         self.frame += &format!(
-            "{}\r\x1b[J{tail}{}",
+            "{}\r\x1b[J{tail}{}{}",
             if up > 0 { format!("\x1b[{up}A") } else { String::new() },
-            if let Some(ref s) = self.status { format!("\n\r{s}\x1b[{}A", render::rows(s)) } else { String::new() },
+            placeholder,
+            self.status.as_deref().map_or_default(|s| format!("\n\r{s}\x1b[{}A", render::rows(s))),
         );
         self.old = new;
 

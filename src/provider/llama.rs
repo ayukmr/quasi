@@ -78,7 +78,7 @@ impl Provider for Llama {
         let api = loop {
             renderer.flush();
 
-            match prompt::prompt(None, prefixes_api, &[], false) {
+            match prompt::prompt(None, None, prefixes_api, &[], false) {
                 Ok(s) => {
                     let api = s.trim().trim_end_matches('/').to_string();
 
@@ -108,7 +108,7 @@ impl Provider for Llama {
         let key = loop {
             renderer.flush();
 
-            if let Ok(s) = prompt::prompt(None, prefixes_key, &[], true) {
+            if let Ok(s) = prompt::prompt(None, None, prefixes_key, &[], true) {
                 let key = s.trim().to_string();
 
                 let check = utils::http().get(format!("{api}/props"))

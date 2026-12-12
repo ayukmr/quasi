@@ -344,11 +344,11 @@ impl Renderer {
 
         utils::flush_input();
 
-        let first = format!("\x1b[31m{name}? [y/n/A/X/rzn]⟩\x1b[0m ");
+        let first = format!("\x1b[31m{name}?⟩\x1b[0m ");
         let cont = format!("\x1b[31m{}┃\x1b[0m ", " ".repeat(ansi_width::ansi_width(&first) - 2));
 
         loop {
-            if let Ok(s) = prompt::prompt(None, (first.as_str(), cont.as_str()), &[], false) {
+            if let Ok(s) = prompt::prompt(None, Some("y/n/A/X/reason"), (first.as_str(), cont.as_str()), &[], false) {
                 let ans = s.trim();
                 if ans.is_empty() {
                     continue;
