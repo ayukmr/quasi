@@ -452,15 +452,9 @@ fn bash(args: HashMap<String, Value>) -> Result<Vec<Content>> {
 
 fn render_bash(args: HashMap<String, Value>) -> Result<String> {
     let command = str_arg(&args, "command")?;
+    let out = render::bat(&command, &["-l", "bash"]);
 
-    let fmt = render::bat(&command, &["-l", "bash"])
-        .lines()
-        .enumerate()
-        .map(|(i, l)| format!("\x1b[1m{}\x1b[0m {l}", if i == 0 { "$" } else { ">" }))
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    Ok(fmt)
+    Ok(format!("\x1b[1m$\x1b[0m {out}"))
 }
 
 fn bash_unsafe(args: HashMap<String, Value>) -> Result<Vec<Content>> {
@@ -475,13 +469,7 @@ fn bash_unsafe(args: HashMap<String, Value>) -> Result<Vec<Content>> {
 
 fn render_bash_unsafe(args: HashMap<String, Value>) -> Result<String> {
     let command = str_arg(&args, "command")?;
+    let out = render::bat(&command, &["-l", "bash"]);
 
-    let fmt = render::bat(&command, &["-l", "bash"])
-        .lines()
-        .enumerate()
-        .map(|(i, l)| format!("\x1b[1;31m{}\x1b[0m {l}", if i == 0 { "$" } else { ">" }))
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    Ok(fmt)
+    Ok(format!("\x1b[1;31m$\x1b[0m {out}"))
 }
