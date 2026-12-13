@@ -6,7 +6,7 @@ Tiny handwritten Anthropic-format harness.
 
 Run `qsi`. Quasi defaults to the Anthropic provider, which will open a browser to authenticate.
 
-Once set up with a provider, send a message...
+Once set up with a provider, send a prompt...
 ```
 ┃ Refactor *all* the code in @src. Make no mistakes.
 ```
