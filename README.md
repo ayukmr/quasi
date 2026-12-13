@@ -31,7 +31,7 @@ Sessions can be resumed using `qsi -c` (last session) or `qsi <name>` (specific 
 
 ## Providers
 
-Quasi currently works with three providers:
+Quasi works with four providers:
 * `anthropic`: Anthropic API using OAuth.
 * `vercel`: Vercel AI Gateway API using a key.
 * `openrouter`: OpenRouter API using a key.
@@ -41,7 +41,7 @@ A provider can be chosen by setting `QUASI_PROVIDER` or using `/provider`.
 
 ## Tools
 
-Quasi comes with 5 built-in tools:
+Quasi comes with five built-in tools:
 * `read`: Read a file, optionally with a starting offset or a line limit.
 * `write`: Write a file, either creating it or overwriting it with new content.
 * `edit`: Edit a file, replacing a single matched block with new text.
