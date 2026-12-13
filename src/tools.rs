@@ -338,7 +338,7 @@ fn render_write(args: HashMap<String, Value>) -> Result<String> {
 
     let syn = render::bat(&content, &["--file-name", &path.to_string_lossy()]);
 
-    Ok(format!("\x1b[1mwriting\x1b[0m \x1b[36m{}\x1b[0m:\n{}", path.to_string_lossy(), syn))
+    Ok(format!("\x1b[1mwriting\x1b[0m \x1b[36m{}\x1b[0m\n{}", path.to_string_lossy(), syn))
 }
 
 fn edit(args: HashMap<String, Value>) -> Result<Vec<Content>> {
@@ -389,7 +389,7 @@ fn render_edit(args: HashMap<String, Value>) -> Result<String> {
     let diff_old = format_diff(prefix, suffix, &old, min_indent, "-", "56;43;44", "31");
     let diff_new = format_diff(prefix, suffix, &new, min_indent, "+", "49;57;43", "32");
 
-    Ok(format!("\x1b[1mediting\x1b[0m \x1b[36m{}\x1b[0m:\n{diff_old}\n{diff_new}", path.to_string_lossy()))
+    Ok(format!("\x1b[1mediting\x1b[0m \x1b[36m{}\x1b[0m\n{diff_old}\n{diff_new}", path.to_string_lossy()))
 }
 
 fn format_diff(prefix: &str, suffix: &str, mid: &str, min_indent: usize, marker: &str, bg: &str, hl: &str) -> String {

@@ -110,6 +110,7 @@ fn main() -> Result<()> {
             },
             render::tokens(agent.usage.output_tokens),
         );
+
         let readline = prompt::prompt(
             Some(&line),
             first.then_some("prompt or command..."),
@@ -117,6 +118,7 @@ fn main() -> Result<()> {
             &agent.provider.cmds(),
             false,
         );
+        first = false;
 
         match readline {
             Ok(prompt) => {
@@ -132,7 +134,6 @@ fn main() -> Result<()> {
             }
             Err(_) => break,
         }
-        first = false;
     }
 
     utils::set_echo(true);

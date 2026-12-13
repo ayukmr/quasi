@@ -286,11 +286,11 @@ impl Renderer {
     }
 
     pub fn write_check(&self, s: &str) {
-        self.write_line(&format!("\x1b[32m✓\x1b[0m {s}"));
+        self.write_line(&format!("\x1b[32m󰄬\x1b[0m {s}"));
     }
 
     pub fn write_cross(&self, s: &str) {
-        self.write_line(&format!("\x1b[31m✗\x1b[0m {s}"));
+        self.write_line(&format!("\x1b[31m󰅖\x1b[0m {s}"));
     }
 
     pub fn flush(&self) {
@@ -381,13 +381,11 @@ impl Renderer {
 pub struct StatusGuard {
     renderer: Renderer,
 }
-
 impl StatusGuard {
     pub fn new(renderer: Renderer) -> Self {
         Self { renderer }
     }
 }
-
 impl Drop for StatusGuard {
     fn drop(&mut self) {
         self.renderer.set_status(None);

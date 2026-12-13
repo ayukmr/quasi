@@ -181,7 +181,7 @@ pub fn complete(line: &str, pos: usize, cmds: &[(&str, Option<Vec<&str>>)]) -> O
                 if p.is_dir() { s + "/" } else { s }
             })
             .collect();
-        files.sort();
+        files.sort_unstable_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
 
         return Some((start + 1, files));
     }

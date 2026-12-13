@@ -41,7 +41,7 @@ struct Architecture {
 impl Model {
     fn keep(&self) -> bool {
         let suffix = self.id.rsplit_once(':').map_or("", |(_, l)| l);
-        let base = !["free", "batch", "tee"].contains(&suffix);
+        let base = !["batch", "tee"].contains(&suffix);
 
         let new = SystemTime::now()
             .duration_since(self.created)
@@ -64,7 +64,7 @@ impl Model {
 
 impl Provider for OpenRouter {
     const NAME: &str = "openrouter";
-    const SYMBOL: &str = "\x1b[38;5;191m\x1b[0m";
+    const SYMBOL: &str = "\x1b[38;5;191m󰃻\x1b[0m";
     const SYSTEM: Option<&str> = None;
 
     fn api(&self) -> String {
@@ -76,7 +76,7 @@ impl Provider for OpenRouter {
             .clone()
     }
     fn default(&self) -> String {
-        "deepseek/deepseek-v4.1-flash-1017".to_string()
+        "minimax/minimax-m4".to_string()
     }
     fn mini(&self) -> String {
         "deepseek/deepseek-v4-flash-0731".to_string()
