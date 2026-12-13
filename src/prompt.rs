@@ -4,7 +4,7 @@ use std::io::{self, Write};
 
 use anyhow::{Result, bail};
 use nix::unistd;
-use nix::sys::termios;
+use nix::sys::termios::{self, Termios};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub fn prompt(
@@ -97,11 +97,7 @@ impl Prompt {
                         self.write_full();
                     }
                     b'\x04' if !paste => {
-                        self.goto_end();
-                        self.flush();
-
-                        let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig);
-                        println!("\x1b[?25l\x1b[?2004l");
+                        self.finish(false, orig);
                         bail!("prompt cancelled by ^D");
                     }
                     b'\x0d' if !paste => {
@@ -109,12 +105,7 @@ impl Prompt {
                             continue;
                         }
 
-                        self.goto_end();
-                        self.flush();
-
-                        let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig);
-                        println!("\x1b[?25l\x1b[?2004l\n\r\x1b[J\x1b[A");
-
+                        self.finish(true, orig);
                         return Ok(self.full.clone());
                     }
                     b'\x7f' if !paste => {
@@ -338,6 +329,21 @@ impl Prompt {
         if down > 0 {
             self.frame += &format!("\x1b[{down}B\r");
         }
+    }
+
+    fn finish(&mut self, erase: bool, orig: Termios) {
+        self.goto_end();
+        if let Some(ref s) = self.status {
+            if erase {
+                self.frame += "\n\r\x1b[J\x1b[A";
+            } else {
+                self.frame += &format!("{}", "\n".repeat(render::rows(s)));
+            }
+        }
+        self.frame += "\x1b[?25l\x1b[?2004l\n";
+        self.flush();
+
+        let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig);
     }
 
     fn complete(&mut self, forward: bool) {

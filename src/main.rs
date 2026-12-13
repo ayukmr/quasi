@@ -136,7 +136,6 @@ fn main() -> Result<()> {
     }
 
     utils::set_echo(true);
-    println!();
 
     Ok(())
 }
