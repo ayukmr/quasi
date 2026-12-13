@@ -93,7 +93,7 @@ fn main() -> Result<()> {
         let line = format!(
             "{}{}{} \x1b[1m{}\x1b[0m \x1b[2m({})\x1b[0m · \x1b[2m↑\x1b[0m{}{}{} \x1b[2m↓\x1b[0m{}",
             if status.is_empty() { String::new() } else { format!("{status} · ") },
-            agent.save.as_deref().map_or_default(|n| format!("{n} · ")),
+            agent.save.as_ref().map_or(String::new(), |n| format!("{n} · ")),
             agent.provider.symbol(),
             agent.provider.models().into_iter().find(|(_, f)| f == &agent.model).unwrap().0,
             agent.thinking,

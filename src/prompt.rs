@@ -302,7 +302,7 @@ impl Prompt {
         let up = render::rows(&self.old[line_start..]) - 1;
 
         let placeholder = if self.full.is_empty() {
-            self.placeholder.as_deref().map_or_default(|p| {
+            self.placeholder.as_ref().map_or(String::new(), |p| {
                 let up = render::rows(p) - 1;
                 format!("\x1b[2;3m{p}\x1b[0m{}", if up > 0 { format!("\x1b[{up}A") } else { String::new() })
             })
@@ -314,7 +314,7 @@ impl Prompt {
             "{}\r\x1b[J{tail}{}{}",
             if up > 0 { format!("\x1b[{up}A") } else { String::new() },
             placeholder,
-            self.status.as_deref().map_or_default(|s| format!("\n\r{s}\x1b[{}A", render::rows(s))),
+            self.status.as_ref().map_or(String::new(), |s| format!("\n\r{s}\x1b[{}A", render::rows(s))),
         );
         self.old = new;
 

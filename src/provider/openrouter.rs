@@ -40,7 +40,7 @@ struct Architecture {
 }
 impl Model {
     fn keep(&self) -> bool {
-        let suffix = self.id.rsplit_once(':').map_or_default(|(_, l)| l);
+        let suffix = self.id.rsplit_once(':').map_or("", |(_, l)| l);
         let base = !["free", "batch", "tee"].contains(&suffix);
 
         let new = SystemTime::now()
