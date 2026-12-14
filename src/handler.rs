@@ -120,8 +120,10 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
         "/reload" => {
             no_arg("/reload")?;
 
-            agent.reload()?;
-            agent.renderer.write_check("reloaded tools");
+            match agent.reload() {
+                Ok(_) => agent.renderer.write_check("reloaded tools"),
+                Err(e) => agent.renderer.write_cross(&format!("reloading failed: {e}")),
+            }
         }
         "/erase" => {
             no_arg("/erase")?;
