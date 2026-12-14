@@ -134,6 +134,12 @@ impl Provider for Vercel {
 
         body["providerOptions"] = json!({ "gateway": gateway });
     }
+
+    fn recache(&mut self) -> Result<()> {
+        fs::remove_file(utils::cache_dir().join("vercel-cache.json"))?;
+        *self.models.get_mut().unwrap() = Self::read_models();
+        Ok(())
+    }
 }
 
 impl Vercel {

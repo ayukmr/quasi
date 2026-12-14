@@ -135,6 +135,12 @@ impl Provider for OpenRouter {
             body["provider"] = json!({ "sort": "throughput" });
         }
     }
+
+    fn recache(&mut self) -> Result<()> {
+        fs::remove_file(utils::cache_dir().join("openrouter-cache.json"))?;
+        *self.models.get_mut().unwrap() = Self::read_models();
+        Ok(())
+    }
 }
 
 impl OpenRouter {

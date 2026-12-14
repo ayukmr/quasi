@@ -21,8 +21,9 @@ Once set up with a provider, send a prompt...
 * `/fast` - Optimize for tokens/sec instead of the default ranking.
 * `/reload` - Reload custom Lua tools.
 * `/default` - Set current model as the provider default.
-* `/reauth` - Reauthenticate the current provider.
 * `/erase` - Erase the save file for the current session.
+* `/recache` - Refresh cache data for current provider.
+* `/reauth` - Reauthenticate the current provider.
 
 ## Sessions
 

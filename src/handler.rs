@@ -123,6 +123,20 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.reload()?;
             agent.renderer.write_check("reloaded tools");
         }
+        "/erase" => {
+            no_arg("/erase")?;
+
+            match agent.erase() {
+                Ok(_) => agent.renderer.write_check("erased save"),
+                Err(e) => agent.renderer.write_cross(&format!("erasing failed: {e}")),
+            }
+        }
+        "/recache" => {
+            match agent.provider.recache() {
+                Ok(_) => agent.renderer.write_check("refreshed cache"),
+                Err(e) => agent.renderer.write_cross(&format!("refreshing failed: {e}")),
+            }
+        }
         "/reauth" => {
             no_arg("/reauth")?;
 
@@ -132,14 +146,6 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
                     agent.renderer.write_check(&format!("reauthed {}", agent.provider.name()));
                 }
                 Err(e) => agent.renderer.write_cross(&format!("reauthing failed: {e}")),
-            }
-        }
-        "/erase" => {
-            no_arg("/erase")?;
-
-            match agent.erase() {
-                Ok(_) => agent.renderer.write_check("erased save"),
-                Err(e) => agent.renderer.write_cross(&format!("erasing failed: {e}")),
             }
         }
         _ => {

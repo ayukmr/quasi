@@ -108,6 +108,9 @@ impl Prov {
     pub fn add_fields(&self, body: &mut Value, fast: bool) {
         delegate!(self, add_fields, body, fast)
     }
+    pub fn recache(&mut self) -> Result<()> {
+        delegate!(self, recache)
+    }
 
     pub fn cmds(&self) -> Vec<(&str, Option<Vec<String>>)> {
         vec![
@@ -120,8 +123,9 @@ impl Prov {
             ("/fast", None),
             ("/default", None),
             ("/reload", None),
-            ("/reauth", None),
             ("/erase", None),
+            ("/recache", None),
+            ("/reauth", None),
         ]
     }
 }
@@ -145,6 +149,10 @@ pub trait Provider {
 
     fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> { req }
     fn add_fields(&self, _body: &mut Value, _fast: bool) {}
+
+    fn recache(&mut self) -> Result<()> {
+        bail!("no provider cache files");
+    }
 
     fn load() -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {
         let file = utils::provider_dir().join(format!("{}.json", Self::NAME));
