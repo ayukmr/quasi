@@ -61,15 +61,15 @@ fn main() -> Result<()> {
         }
     }
 
-    let mut agent: Agent = if let Some(name) = name {
-        Agent::load(renderer.clone(), &name)
+    let mut agent = if let Some(name) = name {
+        Agent::load(renderer.clone(), &name)?
     } else {
-        Agent::new(renderer.clone())
-    }?;
+        Agent::new(renderer.clone())?
+    };
     agent.incognito = incognito;
 
     utils::set_echo(false);
-    let mut first = true;
+    let mut first = agent.messages.is_empty();
 
     loop {
         renderer.reset();

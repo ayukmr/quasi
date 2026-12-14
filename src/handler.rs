@@ -32,13 +32,15 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
 
     match cmd {
         "/save" if let Some(name) = rest => {
-            agent.update_save(name)?;
-            agent.renderer.write_check(&format!("saved to {name}"));
+            match agent.update_save(name) {
+                Ok(_) => agent.renderer.write_check(&format!("saved to {name}")),
+                Err(e) => agent.renderer.write_check(&format!("saving failed: {e}")),
+            }
         }
         "/save" => {
-            agent.save()?;
-            if let Some(ref save) = agent.save {
-                agent.renderer.write_check(&format!("saved to {save}"));
+            match agent.save() {
+                Ok(n) => agent.renderer.write_check(&format!("saved to {n}")),
+                Err(e) => agent.renderer.write_check(&format!("saving failed: {e}")),
             }
         }
         "/model" => {
@@ -100,6 +102,19 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
                 agent.renderer.write_check("fast mode enabled");
             } else {
                 agent.renderer.write_cross("fast mode disabled");
+            }
+        }
+        "/default" => {
+            no_arg("/default")?;
+
+            agent.config.defaults.insert(
+                agent.provider.name().to_string(),
+                agent.model.clone(),
+            );
+
+            match agent.config.save() {
+                Ok(_) => agent.renderer.write_check(&format!("set default to {}", agent.model)),
+                Err(e) => agent.renderer.write_cross(&format!("setting default failed: {e}")),
             }
         }
         "/reload" => {
@@ -214,7 +229,7 @@ pub fn highlight(full: &str, cmds: &[(&str, Option<Vec<String>>)]) -> String {
         .join("|");
 
     let mut hl = full.to_string();
-    hl = Regex::new(r"^#.*").unwrap().replace_all(&hl, "\x1b[2m$0\x1b[22m").to_string();
+    hl = Regex::new(r"^#.*").unwrap().replace_all(&hl, "\x1b[2;3m$0\x1b[22m").to_string();
     hl = Regex::new(r"(^|[^\w@/])(@[\w\-_.@~/]+)").unwrap().replace_all(&hl, "$1\x1b[36m$2\x1b[39m").to_string();
     hl = Regex::new(&format!(r"^({cmds_or})")).unwrap().replace_all(&hl, "\x1b[33m$0\x1b[39m").to_string();
     hl

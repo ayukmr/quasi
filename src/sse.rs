@@ -271,9 +271,9 @@ where
 #[derive(Copy, Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Usage {
     pub input_tokens: u32,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(default, deserialize_with = "null_default")]
     pub cache_creation_input_tokens: u32,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(default, deserialize_with = "null_default")]
     pub cache_read_input_tokens: u32,
     pub output_tokens: u32,
 }

@@ -118,6 +118,7 @@ impl Prov {
             ("/incognito", None),
             ("/yolo", None),
             ("/fast", None),
+            ("/default", None),
             ("/reload", None),
             ("/reauth", None),
             ("/erase", None),

@@ -337,7 +337,7 @@ impl Prompt {
             if erase {
                 self.frame += "\n\r\x1b[J\x1b[A";
             } else {
-                self.frame += &format!("{}", "\n".repeat(render::rows(s)));
+                self.frame += &"\n".repeat(render::rows(s));
             }
         }
         self.frame += "\x1b[?25l\x1b[?2004l\n";

@@ -1,4 +1,5 @@
 use crate::{handler, render, utils};
+use crate::config::Config;
 use crate::provider::Prov;
 use crate::render::{Decision, Renderer, StatusGuard};
 use crate::sse::{self, Body, Content, Message, StrContent, OutputConfig, Role, StopReason, Thinking, Usage};
@@ -31,6 +32,7 @@ Examples of valid responses: "renderer-fix", "bird-search", "http-client-test", 
 Examples of invalid responses: "", " ", "unrelated-slug", "rnado_Mslug", "'quoted slug'", "very-long-slug-with-many-unnecessary-parts"."#;
 
 pub struct Agent {
+    pub config: Config,
     pub model: String,
     pub thinking: String,
     pub renderer: Renderer,
@@ -60,9 +62,11 @@ fn fallback_prov() -> String {
 impl Agent {
     pub fn new(renderer: Renderer) -> Result<Agent> {
         let provider = Prov::from_env(renderer.clone())?;
-        let model = provider.default().to_string();
+        let config = Config::get();
+        let model = config.defaults.get(provider.name()).unwrap_or(&provider.default()).to_string();
 
         Ok(Self {
+            config,
             model,
             provider,
             thinking: "low".to_string(),
@@ -120,13 +124,16 @@ impl Agent {
 
         print!("{}", out.iter().rev().map(String::as_str).collect::<String>());
 
+        let config = Config::get();
+
         let model = if provider.models().into_iter().any(|(_, f)| f == save.model) {
             save.model
         } else {
-            provider.default().to_string()
+            config.defaults.get(provider.name()).unwrap_or(&provider.default()).to_string()
         };
 
         Ok(Self {
+            config,
             provider,
             model,
             tools,
@@ -141,7 +148,7 @@ impl Agent {
         })
     }
 
-    pub fn save(&mut self) -> Result<()> {
+    pub fn save(&mut self) -> Result<String> {
         let save = AgentSave {
             model: self.model.clone(),
             thinking: self.thinking.clone(),
@@ -170,7 +177,7 @@ impl Agent {
         fs::create_dir_all(&dir)?;
         fs::write(dir.join(file), json)?;
 
-        Ok(())
+        Ok(name)
     }
 
     pub fn update_save(&mut self, name: &str) -> Result<()> {
@@ -201,7 +208,7 @@ impl Agent {
     }
 
     pub fn swap_provider(&mut self, provider: Prov) {
-        self.model = provider.default().to_string();
+        self.model = self.config.defaults.get(provider.name()).unwrap_or(&provider.default()).to_string();
         self.renderer.write_check(&format!("model set to {}", self.model));
         self.provider = provider;
     }

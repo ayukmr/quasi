@@ -73,7 +73,7 @@ impl Provider for Vercel {
             .clone()
     }
     fn default(&self) -> String {
-        "alibaba/qwen4-max".to_string()
+        "deepseek/deepseek-v4.1-flash-1017".to_string()
     }
     fn mini(&self) -> String {
         "deepseek/deepseek-v4-flash-0731".to_string()

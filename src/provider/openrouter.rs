@@ -76,7 +76,7 @@ impl Provider for OpenRouter {
             .clone()
     }
     fn default(&self) -> String {
-        "minimax/minimax-m4".to_string()
+        "deepseek/deepseek-v4.1-flash-1017".to_string()
     }
     fn mini(&self) -> String {
         "deepseek/deepseek-v4-flash-0731".to_string()
