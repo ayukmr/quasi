@@ -93,6 +93,10 @@ fn lua_err(e: mlua::Error) -> anyhow::Error {
     anyhow!("{e}")
 }
 
+fn key_err(key: &str) -> impl Fn(mlua::Error) -> anyhow::Error {
+    move |_| { anyhow!("`{key}` invalid or omitted") }
+}
+
 pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
     let mut tools = vec![
         Tool::create(
@@ -174,31 +178,34 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
 
                 let globals = lua.globals();
 
-                let name: String = globals.get("name").map_err(lua_err)?;
+                let name: String = globals.get("name").map_err(key_err("name"))?;
                 if tools.iter().any(|t| t.name == name) {
                     bail!("\"{name}\" tool already exists");
                 }
 
                 let description: String = format!(
                     "{} (Lua tool from {})",
-                    globals.get::<String>("description").map_err(lua_err)?,
+                    globals.get::<String>("description").map_err(key_err("description"))?,
                     path.to_str().unwrap(),
                 );
 
-                let params_t: Table = globals.get("params").map_err(lua_err)?;
-                let params = params_t
-                    .sequence_values::<Table>()
-                    .map(|r| {
-                        let r = r?;
-                        Ok((r.get(1)?, r.get(2)?, r.get(3)?))
+                let params = globals
+                    .get::<Table>("params")
+                    .and_then(|t| {
+                        t.sequence_values::<Table>()
+                            .map(|row| {
+                                let r = row?;
+                                Ok((r.get(1)?, r.get(2)?, r.get(3)?))
+                            })
+                            .collect()
                     })
-                    .collect::<mlua::Result<Vec<(String, String, String)>>>().map_err(lua_err)?;
+                    .map_err(key_err("params"))?;
 
-                let required: Vec<String> = globals.get("required").map_err(lua_err)?;
-                let dangerous: bool = globals.get("dangerous").map_err(lua_err)?;
+                let required: Vec<String> = globals.get("required").map_err(key_err("required"))?;
+                let dangerous: bool = globals.get("dangerous").map_err(key_err("dangerous"))?;
 
-                let call: Function = globals.get("call").map_err(lua_err)?;
-                let render: Function = globals.get("render").map_err(lua_err)?;
+                let call: Function = globals.get("call").map_err(key_err("call"))?;
+                let render: Function = globals.get("render").map_err(key_err("render"))?;
 
                 let lua_c = lua.clone();
                 let call_box = Box::new(move |args| {
