@@ -131,10 +131,6 @@ impl Provider for Llama {
         Ok(config)
     }
 
-    fn ensure(&mut self, _renderer: Renderer) -> Result<()> {
-        Ok(())
-    }
-
     fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         if let Some(ref key) = self.key {
             req.header("Authorization", format!("Bearer {}", key))

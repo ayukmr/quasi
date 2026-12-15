@@ -16,6 +16,8 @@ use ureq::typestate::WithBody;
 pub struct OpenRouter {
     key: String,
     #[serde(skip, default)]
+    fast: bool,
+    #[serde(skip, default)]
     models: OnceLock<Vec<(String, String)>>,
 }
 
@@ -108,6 +110,7 @@ impl Provider for OpenRouter {
                     } else {
                         let config = Self {
                             key: key.to_string(),
+                            fast: false,
                             models: OnceLock::new(),
                         };
                         let _ = config.save();
@@ -119,8 +122,12 @@ impl Provider for OpenRouter {
         }
     }
 
-    fn ensure(&mut self, _renderer: Renderer) -> Result<()> {
-        Ok(())
+    fn fast(&self) -> bool {
+        self.fast
+    }
+    fn set_fast(&mut self, on: bool) -> Result<bool> {
+        self.fast = on;
+        Ok(on)
     }
 
     fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
@@ -129,9 +136,8 @@ impl Provider for OpenRouter {
             .header("X-Anthropic-Beta", "structured-outputs-2025-11-13")
             .header("Content-Type", "application/json")
     }
-
-    fn add_fields(&self, body: &mut Value, fast: bool) {
-        if fast {
+    fn add_fields(&self, body: &mut Value) {
+        if self.fast {
             body["provider"] = json!({ "sort": "throughput" });
         }
     }

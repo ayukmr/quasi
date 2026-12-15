@@ -42,7 +42,6 @@ pub struct Agent {
     pub usage: Usage,
     pub incognito: bool,
     pub yolo: bool,
-    pub fast: bool,
     pub save: Option<String>,
 }
 
@@ -76,7 +75,6 @@ impl Agent {
             usage: Usage::default(),
             yolo: false,
             incognito: false,
-            fast: false,
             save: None,
         })
     }
@@ -143,7 +141,6 @@ impl Agent {
             usage: save.usage,
             incognito: false,
             yolo: false,
-            fast: false,
             save: Some(name.to_string()),
         })
     }
@@ -287,7 +284,7 @@ impl Agent {
         }
 
         let mut val = serde_json::to_value(body).unwrap();
-        self.provider.add_fields(&mut val, self.fast);
+        self.provider.add_fields(&mut val);
         val
     }
 

@@ -2,8 +2,8 @@ use quasi::{handler, prompt, utils};
 use quasi::agent::{self, Agent};
 use quasi::render::{self, Renderer};
 
-use std::fs::{DirEntry, ReadDir};
 use std::{env, fs, process, thread};
+use std::fs::{DirEntry, ReadDir};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -85,7 +85,7 @@ fn main() -> Result<()> {
         if agent.yolo {
             icons.push("\x1b[33m\x1b[0m");
         }
-        if agent.fast {
+        if agent.provider.fast() {
             icons.push("\x1b[34m󱐋\x1b[0m");
         }
         let status = icons.join(" ");

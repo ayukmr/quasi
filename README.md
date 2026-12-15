@@ -12,10 +12,10 @@ Once set up with a provider, send a prompt...
 ```
 
 ...or call a command:
-* `/save [name]` - Save the current session, optionally with a name.
 * `/model <id>` - Switch models for the current provider.
 * `/think <level>` - Set the thinking effort for the current model.
 * `/provider <name>` - Switch between providers in the current session.
+* `/save [name]` - Save the current session, optionally with a name.
 * `/incognito` - Toggle automatic session saving.
 * `/yolo` - Skip confirmation prompts for dangerous tools.
 * `/fast` - Optimize for tokens/sec instead of the default ranking.
@@ -24,6 +24,8 @@ Once set up with a provider, send a prompt...
 * `/erase` - Erase the save file for the current session.
 * `/recache` - Refresh cache data for current provider.
 * `/reauth` - Reauthenticate the current provider.
+
+Quasi checks for `bat` and `glow`, and if available, uses them for formatting.
 
 ## Sessions
 

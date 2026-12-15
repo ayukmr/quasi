@@ -102,11 +102,19 @@ impl Prov {
     pub fn ensure(&mut self, renderer: Renderer) -> Result<()> {
         delegate!(self, ensure, renderer)
     }
+
+    pub fn fast(&self) -> bool {
+        delegate!(self, fast)
+    }
+    pub fn set_fast(&mut self, on: bool) -> Result<bool> {
+        delegate!(self, set_fast, on)
+    }
+
     pub fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         delegate!(self, add_headers, req)
     }
-    pub fn add_fields(&self, body: &mut Value, fast: bool) {
-        delegate!(self, add_fields, body, fast)
+    pub fn add_fields(&self, body: &mut Value) {
+        delegate!(self, add_fields, body)
     }
     pub fn recache(&mut self) -> Result<()> {
         delegate!(self, recache)
@@ -114,10 +122,10 @@ impl Prov {
 
     pub fn cmds(&self) -> Vec<(&str, Option<Vec<String>>)> {
         vec![
-            ("/save", None),
             ("/model", Some(self.models().into_iter().map(|(s, _)| s).collect())),
             ("/think", Some(handler::EFFORTS.iter().map(|t| t.to_string()).collect())),
             ("/provider", Some(vec!["anthropic".to_string(), "vercel".to_string(), "openrouter".to_string(), "llama".to_string()])),
+            ("/save", None),
             ("/incognito", None),
             ("/yolo", None),
             ("/fast", None),
@@ -140,18 +148,19 @@ pub trait Provider {
     fn default(&self) -> String;
     fn mini(&self) -> String;
 
-    fn get(renderer: Renderer) -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {
-        Self::load().or_else(|_| Self::setup(renderer))
-    }
-
     fn setup(renderer: Renderer) -> Result<Self> where Self: Sized;
-    fn ensure(&mut self, renderer: Renderer) -> Result<()>;
+    fn ensure(&mut self, _renderer: Renderer) -> Result<()> { Ok(()) }
+
+    fn fast(&self) -> bool { false }
+    fn set_fast(&mut self, _on: bool) -> Result<bool> { bail!("provider does not support fast mode"); }
 
     fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> { req }
-    fn add_fields(&self, _body: &mut Value, _fast: bool) {}
+    fn add_fields(&self, _body: &mut Value) {}
 
-    fn recache(&mut self) -> Result<()> {
-        bail!("no provider cache files");
+    fn recache(&mut self) -> Result<()> { bail!("no provider cache files"); }
+
+    fn get(renderer: Renderer) -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {
+        Self::load().or_else(|_| Self::setup(renderer))
     }
 
     fn load() -> Result<Self> where Self: Sized + for<'a> Deserialize<'a> {

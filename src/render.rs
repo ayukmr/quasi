@@ -155,7 +155,7 @@ pub fn thinking(full: &str) -> String {
     let hidden = lines.len() - shown.len();
     if hidden > 0 {
         shown.insert(0, format!(
-            "\x1b[1;2m• {} more line{}...\x1b[0m",
+            "\x1b[1;2m󱥸 {} more line{}...\x1b[0m",
             hidden,
             if hidden == 1 { "" } else { "s" },
         ));
@@ -247,7 +247,7 @@ impl Renderer {
                 state.queue += if state.fresh {
                     "\r\x1b[J"
                 } else {
-                    "\r\x1b[J\x1b[1A\r"
+                    "\r\x1b[J\x1b[A"
                 };
             }
             _ => {}
