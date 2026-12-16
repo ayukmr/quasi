@@ -6,7 +6,7 @@ use std::{env, fs};
 use std::sync::atomic::Ordering;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use regex::Regex;
 
 pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
@@ -23,11 +23,8 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
         }
         Ok(())
     };
-    let req_arg = |cmd| -> Result<&str> {
-        match rest {
-            Some(r) => Ok(r),
-            None => bail!("{cmd} requires an argument"),
-        }
+    let req_arg = |cmd| -> Result<&&str> {
+        rest.context(format!("{cmd} requires an argument"))
     };
 
     match cmd {

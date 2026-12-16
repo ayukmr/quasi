@@ -8,7 +8,7 @@ use crate::tools::{self, Tool};
 use std::{env, fs};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -191,15 +191,13 @@ impl Agent {
     }
 
     pub fn erase(&mut self) -> Result<()> {
-        if let Some(ref old) = self.save {
-            let dir = utils::state_dir();
-            let file = format!("{old}.json");
-            fs::remove_file(dir.join(file))?;
+        let old = self.save.as_ref().context("no save exists")?;
 
-            self.save = None;
-        } else {
-            bail!("no save exists");
-        }
+        let dir = utils::state_dir();
+        let file = format!("{old}.json");
+        fs::remove_file(dir.join(file))?;
+
+        self.save = None;
 
         Ok(())
     }

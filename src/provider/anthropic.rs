@@ -152,9 +152,7 @@ impl Anthropic {
                     req = r;
                 }
             }
-            let Some(req) = req else {
-                bail!("timed out waiting for callback");
-            };
+            let req = req.context("timed out waiting for callback")?;
 
             if req.url().starts_with(REDIRECT_PATH) {
                 let url = req.url().to_string();
@@ -177,9 +175,7 @@ impl Anthropic {
                     }
                 }
 
-                let Some(code) = code.filter(|_| state == Some(pkce.state.clone())) else {
-                    bail!("query params mismatch");
-                };
+                let code = code.filter(|_| state == Some(pkce.state.clone())).context("query params mismatch")?;
                 let _ = req.respond(Response::from_string("registered with quasi ✓"));
 
                 break code;

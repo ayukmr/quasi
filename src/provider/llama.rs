@@ -4,7 +4,7 @@ use crate::render::Renderer;
 
 use std::sync::OnceLock;
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use ureq::RequestBuilder;
 use ureq::typestate::WithBody;
@@ -74,25 +74,21 @@ impl Provider for Llama {
         let api = loop {
             renderer.flush();
 
-            match prompt::prompt(None, None, prefixes_api, &[], false) {
-                Ok(s) => {
-                    let api = s.trim().trim_end_matches('/').to_string();
+            let input = prompt::prompt(None, None, prefixes_api, &[], false)?;
+            let api = input.trim().trim_end_matches('/').to_string();
 
-                    let check = utils::http().get(format!("{api}/health"))
-                        .call()
-                        .map_err(anyhow::Error::from)
-                        .and_then(|r| {
-                            ensure!(r.status() == 200, "non-200 status code");
-                            Ok(())
-                        });
+            let check = utils::http().get(format!("{api}/health"))
+                .call()
+                .map_err(anyhow::Error::from)
+                .and_then(|r| {
+                    ensure!(r.status() == 200, "non-200 status code");
+                    Ok(())
+                });
 
-                    if let Err(e) = check {
-                        renderer.write_cross(&format!("checking api failed: {e}"));
-                    } else {
-                        break api;
-                    }
-                }
-                Err(e) => bail!("{e}"),
+            if let Err(e) = check {
+                renderer.write_cross(&format!("checking api failed: {e}"));
+            } else {
+                break api;
             }
         };
 

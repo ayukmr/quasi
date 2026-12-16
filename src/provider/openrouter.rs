@@ -6,7 +6,7 @@ use std::fs;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use ureq::RequestBuilder;
@@ -92,32 +92,29 @@ impl Provider for OpenRouter {
 
         loop {
             renderer.flush();
-            match prompt::prompt(None, None, prefixes, &[], false) {
-                Ok(s) => {
-                    let key = s.trim();
 
-                    let check = utils::http().get("https://openrouter.ai/api/v1/key")
-                        .header("Authorization", format!("Bearer {key}"))
-                        .call()
-                        .map_err(anyhow::Error::from)
-                        .and_then(|r| {
-                            ensure!(r.status() == 200, "non-200 status code");
-                            Ok(())
-                        });
+            let input = prompt::prompt(None, None, prefixes, &[], false)?;
+            let key = input.trim();
 
-                    if let Err(e) = check {
-                        renderer.write_cross(&format!("checking key failed: {e}"));
-                    } else {
-                        let config = Self {
-                            key: key.to_string(),
-                            fast: false,
-                            models: OnceLock::new(),
-                        };
-                        let _ = config.save();
-                        return Ok(config);
-                    }
-                }
-                Err(e) => bail!("{e}"),
+            let check = utils::http().get("https://openrouter.ai/api/v1/key")
+                .header("Authorization", format!("Bearer {key}"))
+                .call()
+                .map_err(anyhow::Error::from)
+                .and_then(|r| {
+                    ensure!(r.status() == 200, "non-200 status code");
+                    Ok(())
+                });
+
+            if let Err(e) = check {
+                renderer.write_cross(&format!("checking key failed: {e}"));
+            } else {
+                let config = Self {
+                    key: key.to_string(),
+                    fast: false,
+                    models: OnceLock::new(),
+                };
+                let _ = config.save();
+                return Ok(config);
             }
         }
     }

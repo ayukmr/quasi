@@ -7,13 +7,30 @@ use std::fs::{DirEntry, ReadDir};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result, bail};
 
 const TICK: Duration = Duration::from_millis(30);
 
-fn main() -> Result<()> {
+fn main() {
     let renderer = Renderer::new();
 
+    let r = renderer.clone();
+    thread::spawn(move || {
+        loop {
+            r.tick();
+            thread::sleep(TICK);
+        }
+    });
+
+    let r = renderer.clone();
+    if let Err(e) = run(r) {
+        renderer.write_cross(&e.to_string());
+        renderer.flush();
+        process::exit(2);
+    }
+}
+
+fn run(renderer: Renderer) -> Result<()> {
     ctrlc::set_handler(|| {
         agent::INTERRUPTED.store(true, Ordering::SeqCst);
         utils::abort_http();
@@ -26,14 +43,6 @@ fn main() -> Result<()> {
         render::HAS_BAT.store(true, Ordering::SeqCst);
     }
 
-    let r = renderer.clone();
-    thread::spawn(move || {
-        loop {
-            r.tick();
-            thread::sleep(TICK);
-        }
-    });
-
     let mut name = None;
     let mut incognito = false;
 
@@ -44,20 +53,12 @@ fn main() -> Result<()> {
                 let session = fs::read_dir(utils::state_dir())
                     .ok()
                     .and_then(latest_session)
-                    .unwrap_or_else(|| {
-                        renderer.write_cross("could not read state dir");
-                        renderer.flush();
-                        process::exit(2);
-                    });
+                    .context("could not read state dir")?;
 
                 name = Some(session);
             }
             _ if name.is_none() => name = Some(arg),
-            _ => {
-                renderer.write_cross(&format!("unexpected argument \"{arg}\""));
-                renderer.flush();
-                process::exit(2);
-            }
+            _ => bail!("unexpected argument \"{arg}\""),
         }
     }
 
@@ -129,7 +130,6 @@ fn main() -> Result<()> {
                 let res = handler::handle(&prompt, &mut agent);
                 if let Err(e) = res {
                     renderer.write_cross(&e.to_string());
-                    renderer.set_status(None);
                 }
             }
             Err(_) => break,
