@@ -6,10 +6,14 @@ use std::{env, fs};
 use std::sync::atomic::Ordering;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Error, Result, anyhow, bail};
 use regex::Regex;
 
 pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
+
+fn process_err(process: &str) -> impl Fn(Error) -> Error {
+    move |e| { anyhow!("{process} failed: {e}") }
+}
 
 pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
     let split: Vec<&str> = prompt.split(' ').collect();
@@ -31,45 +35,40 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
         "/model" => {
             let model = req_arg("/model")?;
 
-            if let Some((_, full)) = agent.provider.models().into_iter().find(|(s, _)| s == model) {
-                agent.model = full.to_string();
-                agent.renderer.write_check(&format!("model set to {full}"));
-            } else {
-                agent.renderer.write_cross(&format!("invalid model id \"{model}\""));
-            }
+            let full = agent.provider
+                .models()
+                .into_iter()
+                .find(|(s, _)| s == model)
+                .context(format!("invalid model id \"{model}\""))?
+                .1;
+
+            agent.model = full.to_string();
+            agent.renderer.write_check(&format!("model set to {full}"));
         }
         "/think" => {
             let effort = req_arg("/provider")?;
 
-            if EFFORTS.contains(&effort) {
+            if EFFORTS.contains(effort) {
                 agent.thinking = effort.to_string();
                 agent.renderer.write_check(&format!("thinking set to {effort}"));
             } else {
-                agent.renderer.write_cross(&format!("invalid thinking effort \"{effort}\""));
+                bail!("invalid thinking effort \"{effort}\"");
             }
         }
         "/provider" => {
             let prov = req_arg("/provider")?;
 
-            match Prov::from_str(prov, agent.renderer.clone()) {
-                Ok(p) => {
-                    agent.swap_provider(p);
-                    agent.renderer.write_check(&format!("provider swapped to {prov}"));
-                }
-                Err(e) => agent.renderer.write_cross(&format!("swapping failed: {e}")),
-            }
+            let p = Prov::from_str(prov, agent.renderer.clone()).map_err(process_err("swapping"))?;
+            agent.swap_provider(p);
+            agent.renderer.write_check(&format!("provider swapped to {prov}"));
         }
         "/save" if let Some(name) = rest => {
-            match agent.update_save(name) {
-                Ok(_) => agent.renderer.write_check(&format!("saved to {name}")),
-                Err(e) => agent.renderer.write_check(&format!("saving failed: {e}")),
-            }
+            agent.update_save(name).map_err(process_err("saving"))?;
+            agent.renderer.write_check(&format!("saved to {name}"));
         }
         "/save" => {
-            match agent.save() {
-                Ok(n) => agent.renderer.write_check(&format!("saved to {n}")),
-                Err(e) => agent.renderer.write_check(&format!("saving failed: {e}")),
-            }
+            let save = agent.save().map_err(process_err("saving"))?;
+            agent.renderer.write_check(&format!("saved to {save}"));
         }
         "/incognito" => {
             no_arg("/incognito")?;
@@ -94,19 +93,19 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
         "/fast" => {
             no_arg("/fast")?;
 
-            match agent.provider.set_fast(!agent.provider.fast()) {
-                Ok(true) => agent.renderer.write_check("fast mode enabled"),
-                Ok(false) => agent.renderer.write_check("fast mode disabled"),
-                Err(e) => agent.renderer.write_cross(&format!("setting failed: {e}")),
+            if agent.provider.set_fast(!agent.provider.fast()).map_err(process_err("setting"))? {
+                agent.renderer.write_check("fast mode enabled");
+            } else {
+                agent.renderer.write_check("fast mode disabled");
             }
         }
         "/zdr" => {
             no_arg("/zdr")?;
 
-            match agent.provider.set_zdr(!agent.provider.zdr()) {
-                Ok(true) => agent.renderer.write_check("zdr enabled"),
-                Ok(false) => agent.renderer.write_check("zdr disabled"),
-                Err(e) => agent.renderer.write_cross(&format!("setting failed: {e}")),
+            if agent.provider.set_zdr(!agent.provider.zdr()).map_err(process_err("setting"))? {
+                agent.renderer.write_check("zdr enabled");
+            } else {
+                agent.renderer.write_check("zdr disabled");
             }
         }
         "/default" => {
@@ -117,43 +116,33 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
                 agent.model.clone(),
             );
 
-            match agent.config.save() {
-                Ok(_) => agent.renderer.write_check(&format!("set default to {}", agent.model)),
-                Err(e) => agent.renderer.write_cross(&format!("setting default failed: {e}")),
-            }
+            agent.config.save().map_err(process_err("setting"))?;
+            agent.renderer.write_check(&format!("set default to {}", agent.model));
         }
         "/reload" => {
             no_arg("/reload")?;
 
-            match agent.reload() {
-                Ok(_) => agent.renderer.write_check("reloaded tools"),
-                Err(e) => agent.renderer.write_cross(&format!("reloading failed: {e}")),
-            }
+            agent.reload().map_err(process_err("reloading"))?;
+            agent.renderer.write_check("reloaded tools");
         }
         "/erase" => {
             no_arg("/erase")?;
 
-            match agent.erase() {
-                Ok(_) => agent.renderer.write_check("erased save"),
-                Err(e) => agent.renderer.write_cross(&format!("erasing failed: {e}")),
-            }
+            agent.erase().map_err(process_err("erasing"))?;
+            agent.renderer.write_check("erased save");
         }
         "/recache" => {
-            match agent.provider.recache() {
-                Ok(_) => agent.renderer.write_check("refreshed cache"),
-                Err(e) => agent.renderer.write_cross(&format!("refreshing failed: {e}")),
-            }
+            no_arg("/erase")?;
+
+            agent.provider.recache().map_err(process_err("refreshing"))?;
+            agent.renderer.write_check("refreshed cache");
         }
         "/reauth" => {
             no_arg("/reauth")?;
 
-            match agent.provider.setup(agent.renderer.clone()) {
-                Ok(p) => {
-                    agent.provider = p;
-                    agent.renderer.write_check(&format!("reauthed {}", agent.provider.name()));
-                }
-                Err(e) => agent.renderer.write_cross(&format!("reauthing failed: {e}")),
-            }
+            let p = agent.provider.setup(agent.renderer.clone()).map_err(process_err("reauthing"))?;
+            agent.provider = p;
+            agent.renderer.write_check(&format!("reauthed {}", agent.provider.name()));
         }
         _ => {
             agent.prompt(prompt)?;

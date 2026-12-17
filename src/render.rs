@@ -54,7 +54,7 @@ fn bat<'a>(input: Input<'a>) -> PrettyPrinter<'a> {
     let mut printer = PrettyPrinter::new();
     printer
         .input(input)
-        .theme("TwoDark");
+        .theme("base16");
 
     printer
 }

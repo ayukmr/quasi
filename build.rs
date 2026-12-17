@@ -12,7 +12,7 @@ fn main() {
         .arg(target.join("libglamour.a"))
         .arg(".")
         .status();
-    assert!(status.map_or(false, |s| s.success()), "go build failed");
+    assert!(status.is_ok_and(|s| s.success()), "go build failed");
 
     println!("cargo:rustc-link-search=native={}", target.to_string_lossy());
     println!("cargo:rustc-link-lib=static=glamour");

@@ -81,7 +81,7 @@ impl Agent {
 
     pub fn load(renderer: Renderer, name: &str) -> Result<Self> {
         let file = utils::state_dir().join(format!("{name}.json"));
-        let json = fs::read_to_string(file)?;
+        let json = fs::read_to_string(file).context(format!("save \"{name}\" was not found"))?;
         let save: AgentSave = serde_json::from_str(&json)?;
 
         let tools = tools::tools(renderer.clone())?;
