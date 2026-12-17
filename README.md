@@ -25,8 +25,6 @@ Once set up with a provider, send a prompt...
 * `/recache` - Refresh cache data for current provider.
 * `/reauth` - Reauthenticate the current provider.
 
-Quasi checks for `bat` and `glow`, and if available, uses them for formatting.
-
 ## Sessions
 
 Sessions are automatically saved using a per-provider alternate `MINI` model, which creates a slug out of the first user message.

@@ -343,7 +343,7 @@ fn render_write(args: HashMap<String, Value>) -> Result<String> {
     let path = utils::expand_tilde(&str_arg(&args, "path")?);
     let content = str_arg(&args, "content")?;
 
-    let syn = render::bat(&content, &["--file-name", &path.to_string_lossy()]);
+    let syn = render::bat_file(&content, &path.to_string_lossy());
 
     Ok(format!("\x1b[1mwriting\x1b[0m \x1b[36m{}\x1b[0m\n{}", path.to_string_lossy(), syn))
 }
@@ -459,7 +459,7 @@ fn bash(args: HashMap<String, Value>) -> Result<Vec<Content>> {
 
 fn render_bash(args: HashMap<String, Value>) -> Result<String> {
     let command = str_arg(&args, "command")?;
-    let out = render::bat(&command, &["-l", "bash"]);
+    let out = render::bat_lang(&command, "bash");
 
     Ok(format!("\x1b[1m$\x1b[0m {out}"))
 }
@@ -476,7 +476,7 @@ fn bash_unsafe(args: HashMap<String, Value>) -> Result<Vec<Content>> {
 
 fn render_bash_unsafe(args: HashMap<String, Value>) -> Result<String> {
     let command = str_arg(&args, "command")?;
-    let out = render::bat(&command, &["-l", "bash"]);
+    let out = render::bat_lang(&command, "bash");
 
     Ok(format!("\x1b[1;31m$\x1b[0m {out}"))
 }

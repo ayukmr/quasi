@@ -5,7 +5,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, OnceLock};
 
 use nix::libc;
 use nix::pty::Winsize;
@@ -30,8 +30,10 @@ pub fn abort_http() {
     old.shutdown();
 }
 
+static HOME: OnceLock<PathBuf> = OnceLock::new();
+
 pub fn home() -> PathBuf {
-    PathBuf::from(env::var_os("HOME").unwrap())
+    HOME.get_or_init(|| PathBuf::from(env::var_os("HOME").unwrap())).clone()
 }
 
 pub fn config_dir() -> PathBuf {

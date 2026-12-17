@@ -98,7 +98,7 @@ impl Agent {
                                 out.push(format!("\n{}\n", render::prompt(&hl)));
                             }
                             Role::Assistant => {
-                                out.push(format!("{}\n", render::glow(text)));
+                                out.push(format!("{}\n", render::glamour(text)));
                             }
                             _ => {}
                         }

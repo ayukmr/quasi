@@ -1,65 +1,79 @@
 use crate::{prompt, utils};
 use crate::tools::Tool;
 
+use std::env;
 use std::collections::HashMap;
+use std::ffi::{CStr, CString, c_char, c_int};
 use std::io::{self, Write};
-use std::os::unix::process::CommandExt;
-use std::process::Command;
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
+use anyhow::{Result, bail};
+use bat::{Input, PrettyPrinter};
 use regex::Regex;
 use serde_json::Value;
 
-pub static HAS_GLOW: AtomicBool = AtomicBool::new(false);
-pub static HAS_BAT: AtomicBool = AtomicBool::new(false);
+static STYLE: OnceLock<String> = OnceLock::new();
 
-pub fn glow(text: &str) -> String {
-    if !HAS_GLOW.load(Ordering::SeqCst) {
-        return text.to_string();
-    }
-
-    let (reader, mut writer) = io::pipe().unwrap();
-
-    writer.write_all(text.as_bytes()).unwrap();
-    drop(writer);
-
-    let output = Command::new("glow")
-        .process_group(0)
-        .args(["-s", "auto", "-w", &utils::size().0.to_string(), "-"])
-        .stdin(reader)
-        .output()
-        .unwrap();
-
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(|l| l.strip_prefix("  ").unwrap_or(l))
-        .collect::<Vec<_>>()
-        .join("\n")
-        .trim()
-        .to_string()
+unsafe extern "C" {
+    fn glamour_render(md: *const c_char, style: *const c_char, width: c_int) -> *mut c_char;
+    fn glamour_free(p: *const c_char);
 }
 
-pub fn bat(text: &str, extra: &[&str]) -> String {
-    if !HAS_BAT.load(Ordering::SeqCst) {
-        return text.to_string();
+pub fn glamour(text: &str) -> String {
+    glamour_internal(text).unwrap_or(text.to_string())
+}
+
+pub fn glamour_internal(text: &str) -> Result<String> {
+    let md = CString::new(text)?;
+    let stl = STYLE.get_or_init(|| env::var("QUASI_STYLE").unwrap_or("dark".to_string())).clone();
+    let style = CString::new(stl)?;
+    let cols = utils::size().0;
+
+    unsafe {
+        let ptr = glamour_render(md.as_ptr(), style.as_ptr(), cols as c_int);
+        if ptr.is_null() {
+            bail!("rendering error");
+        }
+
+        let out = CStr::from_ptr(ptr).to_string_lossy().into_owned();
+        glamour_free(ptr);
+
+        let fmt = out.lines()
+            .map(|l| l.strip_prefix("  ").unwrap_or(l))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .trim()
+            .to_string();
+
+        Ok(fmt)
     }
+}
 
-    let (reader, mut writer) = io::pipe().unwrap();
+fn bat<'a>(input: Input<'a>) -> PrettyPrinter<'a> {
+    let mut printer = PrettyPrinter::new();
+    printer
+        .input(input)
+        .theme("TwoDark");
 
-    writer.write_all(text.as_bytes()).unwrap();
-    drop(writer);
+    printer
+}
 
-    let output = Command::new("bat")
-        .process_group(0)
-        .args(["-p", "--theme", "base16", "--color", "always", "-"])
-        .args(extra)
-        .stdin(reader)
-        .output()
-        .unwrap();
+pub fn bat_file(text: &str, file: &str) -> String {
+    let mut syn = String::new();
+    let _ = bat(Input::from_bytes(text.as_bytes()).name(file))
+        .print_with_writer(Some(&mut syn));
 
-    String::from_utf8_lossy(&output.stdout).trim().to_string()
+    syn.trim().to_string()
+}
+
+pub fn bat_lang(text: &str, lang: &str) -> String {
+    let mut syn = String::new();
+    let _ = bat(Input::from_bytes(text.as_bytes()))
+        .language(lang)
+        .print_with_writer(Some(&mut syn));
+
+    syn.trim().to_string()
 }
 
 pub fn tokens(n: u32) -> String {

@@ -356,7 +356,7 @@ fn handle_resp(resp: BodyReader<'static>, tools: &[Tool], renderer: Renderer) ->
                         *text += &delta;
 
                         if !delta.trim().is_empty() {
-                            renderer.write_full(&render::glow(text));
+                            renderer.write_full(&render::glamour(text));
                         }
                     }
                     ContentDelta::ThinkingDelta { delta } if let Some(Content::Thinking { thinking, .. }) = cur.as_mut() => {

@@ -36,13 +36,6 @@ fn run(renderer: Renderer) -> Result<()> {
         utils::abort_http();
     })?;
 
-    if utils::check("glow") {
-        render::HAS_GLOW.store(true, Ordering::SeqCst);
-    }
-    if utils::check("bat") {
-        render::HAS_BAT.store(true, Ordering::SeqCst);
-    }
-
     let mut name = None;
     let mut incognito = false;
 
