@@ -109,6 +109,12 @@ impl Prov {
     pub fn set_fast(&mut self, on: bool) -> Result<bool> {
         delegate!(self, set_fast, on)
     }
+    pub fn zdr(&self) -> bool {
+        delegate!(self, zdr)
+    }
+    pub fn set_zdr(&mut self, on: bool) -> Result<bool> {
+        delegate!(self, set_zdr, on)
+    }
 
     pub fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         delegate!(self, add_headers, req)
@@ -129,6 +135,7 @@ impl Prov {
             ("/incognito", None),
             ("/yolo", None),
             ("/fast", None),
+            ("/zdr", None),
             ("/default", None),
             ("/reload", None),
             ("/erase", None),
@@ -153,6 +160,8 @@ pub trait Provider {
 
     fn fast(&self) -> bool { false }
     fn set_fast(&mut self, _on: bool) -> Result<bool> { bail!("provider does not support fast mode"); }
+    fn zdr(&self) -> bool { false }
+    fn set_zdr(&mut self, _on: bool) -> Result<bool> { bail!("provider does not support zdr"); }
 
     fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> { req }
     fn add_fields(&self, _body: &mut Value) {}

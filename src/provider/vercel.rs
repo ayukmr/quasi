@@ -18,6 +18,8 @@ pub struct Vercel {
     #[serde(skip, default)]
     fast: bool,
     #[serde(skip, default)]
+    zdr: bool,
+    #[serde(skip, default)]
     models: OnceLock<Vec<(String, String)>>,
 }
 
@@ -107,6 +109,7 @@ impl Provider for Vercel {
                 let config = Self {
                     key: key.to_string(),
                     fast: false,
+                    zdr: false,
                     models: OnceLock::new(),
                 };
                 let _ = config.save();
@@ -122,6 +125,13 @@ impl Provider for Vercel {
         self.fast = on;
         Ok(on)
     }
+    fn zdr(&self) -> bool {
+        self.zdr
+    }
+    fn set_zdr(&mut self, on: bool) -> Result<bool> {
+        self.zdr = on;
+        Ok(on)
+    }
 
     fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         req
@@ -132,6 +142,9 @@ impl Provider for Vercel {
         let mut gateway = json!({ "caching": "auto" });
         if self.fast {
             gateway["sort"] = json!("tps");
+        }
+        if self.zdr {
+            gateway["zeroDataRetention"] = json!(true);
         }
 
         body["providerOptions"] = json!({ "gateway": gateway });

@@ -18,7 +18,8 @@ Once set up with a provider, send a prompt...
 * `/save [name]` - Save the current session, optionally with a name.
 * `/incognito` - Toggle automatic session saving.
 * `/yolo` - Skip confirmation prompts for dangerous tools.
-* `/fast` - Optimize for tokens/sec instead of the default ranking.
+* `/fast` - Optimize for tokens/sec on certain providers.
+* `/zdr` - Force zero data retention on certain providers.
 * `/reload` - Reload custom Lua tools.
 * `/default` - Set current model as the provider default.
 * `/erase` - Erase the save file for the current session.

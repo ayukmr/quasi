@@ -18,6 +18,8 @@ pub struct OpenRouter {
     #[serde(skip, default)]
     fast: bool,
     #[serde(skip, default)]
+    zdr: bool,
+    #[serde(skip, default)]
     models: OnceLock<Vec<(String, String)>>,
 }
 
@@ -111,6 +113,7 @@ impl Provider for OpenRouter {
                 let config = Self {
                     key: key.to_string(),
                     fast: false,
+                    zdr: false,
                     models: OnceLock::new(),
                 };
                 let _ = config.save();
@@ -126,6 +129,13 @@ impl Provider for OpenRouter {
         self.fast = on;
         Ok(on)
     }
+    fn zdr(&self) -> bool {
+        self.zdr
+    }
+    fn set_zdr(&mut self, on: bool) -> Result<bool> {
+        self.zdr = on;
+        Ok(on)
+    }
 
     fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
         req
@@ -134,9 +144,15 @@ impl Provider for OpenRouter {
             .header("Content-Type", "application/json")
     }
     fn add_fields(&self, body: &mut Value) {
+        let mut provider = json!({});
         if self.fast {
-            body["provider"] = json!({ "sort": "throughput" });
+            provider["sort"] = json!("throughput");
         }
+        if self.zdr {
+            provider["zdr"] = json!(true);
+        }
+
+        body["provider"] = provider;
     }
 
     fn recache(&mut self) -> Result<()> {

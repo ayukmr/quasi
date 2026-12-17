@@ -82,6 +82,9 @@ fn run(renderer: Renderer) -> Result<()> {
         if agent.provider.fast() {
             icons.push("\x1b[34m󱐋\x1b[0m");
         }
+        if agent.provider.zdr() {
+            icons.push("\x1b[36m\x1b[0m");
+        }
         let status = icons.join(" ");
 
         let line = format!(

@@ -100,6 +100,15 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
                 Err(e) => agent.renderer.write_cross(&format!("setting failed: {e}")),
             }
         }
+        "/zdr" => {
+            no_arg("/zdr")?;
+
+            match agent.provider.set_zdr(!agent.provider.zdr()) {
+                Ok(true) => agent.renderer.write_check("zdr enabled"),
+                Ok(false) => agent.renderer.write_check("zdr disabled"),
+                Err(e) => agent.renderer.write_cross(&format!("setting failed: {e}")),
+            }
+        }
         "/default" => {
             no_arg("/default")?;
 
