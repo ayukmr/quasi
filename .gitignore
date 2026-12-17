@@ -4,6 +4,5 @@ Cargo.lock
 debug/
 target/
 
-go.sum
 *.a
 *.h
