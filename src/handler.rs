@@ -1,5 +1,5 @@
-use crate::utils;
-use crate::agent::{self, Agent};
+use crate::{agent, utils};
+use crate::agent::Agent;
 use crate::provider::Prov;
 
 use std::{env, fs};

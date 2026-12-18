@@ -1,6 +1,6 @@
-use crate::utils;
+use crate::{render, utils};
 use crate::sse::{Content, FileSource, StrContent};
-use crate::render::{self, Renderer};
+use crate::render::Renderer;
 
 use std::fs;
 use std::collections::HashMap;

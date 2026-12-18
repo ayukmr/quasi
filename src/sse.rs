@@ -1,6 +1,6 @@
-use crate::{agent, utils};
+use crate::{agent, render, utils};
 use crate::provider::Prov;
-use crate::render::{self, Renderer, StatusGuard};
+use crate::render::{Renderer, StatusGuard};
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};

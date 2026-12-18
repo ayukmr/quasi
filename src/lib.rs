@@ -1,9 +1,10 @@
 pub mod agent;
 pub mod config;
-pub mod provider;
-pub mod prompt;
 pub mod handler;
+pub mod prompt;
+pub mod provider;
 pub mod render;
+pub mod run;
 pub mod sse;
 pub mod tools;
 pub mod utils;
