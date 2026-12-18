@@ -386,7 +386,7 @@ impl Renderer {
             let prompt = &self.state().prompt;
 
             if let Some(p) = prompt {
-                if margin {
+                if margin && !out.is_empty() {
                     println!();
                 }
                 p.write_full();
@@ -497,6 +497,10 @@ impl Renderer {
     pub fn render_transcript(&self) -> String {
         let mut out = Vec::new();
         let state = self.state();
+
+        if state.transcript.is_empty() {
+            return String::new();
+        }
 
         for block in state.transcript.iter().rev() {
             let add = match block {
