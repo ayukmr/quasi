@@ -396,21 +396,23 @@ fn render_edit(args: HashMap<String, Value>) -> Result<String> {
         .min()
         .unwrap_or(0);
 
-    let diff_old = format_diff(prefix, suffix, &old, min_indent, "-", "56;43;44", "31");
-    let diff_new = format_diff(prefix, suffix, &new, min_indent, "+", "49;57;43", "32");
+    let diff_old = format_diff(prefix, suffix, &old, min_indent, "56;43;44", "31");
+    let diff_new = format_diff(prefix, suffix, &new, min_indent, "49;57;43", "32");
 
     Ok(format!("\x1b[1mediting\x1b[0m \x1b[36m{}\x1b[0m\n{diff_old}\n{diff_new}", path.to_string_lossy()))
 }
 
-fn format_diff(prefix: &str, suffix: &str, mid: &str, min_indent: usize, marker: &str, bg: &str, hl: &str) -> String {
+fn format_diff(prefix: &str, suffix: &str, mid: &str, min_indent: usize, bg: &str, hl: &str) -> String {
     let segments: Vec<&str> = mid.split('\n').collect();
     let last = segments.len().saturating_sub(1);
+
+    let cols = utils::size().0 - 1;
 
     segments
         .into_iter()
         .enumerate()
         .map(|(i, seg)| {
-            let mut s = String::new();
+            let mut s = format!("\x1b[48;2;{bg}m");
 
             if i == 0 {
                 s += prefix.get(min_indent..).unwrap_or("");
@@ -420,7 +422,7 @@ fn format_diff(prefix: &str, suffix: &str, mid: &str, min_indent: usize, marker:
                 s += suffix;
             }
 
-            format!("\x1b[48;2;{bg}m\x1b[{hl}m{marker}\x1b[39m {s}\x1b[0m")
+            format!("{s}{}", " ".repeat(cols - ansi_width::ansi_width(&s) - 2))
         })
         .collect::<Vec<_>>()
         .join("\n")
