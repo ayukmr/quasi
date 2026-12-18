@@ -1,4 +1,4 @@
-use crate::{prompt, utils};
+use crate::utils;
 use crate::provider::Provider;
 use crate::render::Renderer;
 
@@ -6,7 +6,7 @@ use std::fs;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use anyhow::{Result, ensure};
+use anyhow::{Error, Result, ensure};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use ureq::RequestBuilder;
@@ -93,15 +93,13 @@ impl Provider for OpenRouter {
         );
 
         loop {
-            renderer.flush();
-
-            let input = prompt::prompt(None, None, prefixes, &[], false)?;
+            let input = renderer.prompt(None, None, prefixes, &[], false, false)?;
             let key = input.trim();
 
             let check = utils::http().get("https://openrouter.ai/api/v1/key")
                 .header("Authorization", format!("Bearer {key}"))
                 .call()
-                .map_err(anyhow::Error::from)
+                .map_err(Error::from)
                 .and_then(|r| {
                     ensure!(r.status() == 200, "non-200 status code");
                     Ok(())
@@ -172,7 +170,7 @@ impl OpenRouter {
                 let json = utils::http().get("https://openrouter.ai/api/v1/models")
                     .call()
                     .and_then(|r| r.into_body().read_to_string())
-                    .map_err(anyhow::Error::from);
+                    .map_err(Error::from);
 
                 if let Ok(ref j) = json {
                     fs::create_dir_all(&dir)?;

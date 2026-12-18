@@ -16,6 +16,8 @@ fn process_err(process: &str) -> impl Fn(Error) -> Error {
 }
 
 pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
+    agent.renderer.push_prompt(prompt);
+
     let split: Vec<&str> = prompt.split(' ').collect();
 
     let cmd = split[0];
@@ -146,6 +148,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
         }
         _ => {
             agent.prompt(prompt)?;
+
             if !agent.incognito && (agent.save.is_some() || !agent::INTERRUPTED.load(Ordering::SeqCst)) {
                 agent.save()?;
             }
@@ -223,12 +226,8 @@ pub fn complete(line: &str, pos: usize, cmds: &[(&str, Option<Vec<&str>>)]) -> O
     Some((start, matches))
 }
 
-pub fn highlight(full: &str, cmds: &[(&str, Option<Vec<String>>)]) -> String {
-    let cmds_or = cmds
-        .iter()
-        .map(|(c, _)| regex::escape(c))
-        .collect::<Vec<_>>()
-        .join("|");
+pub fn highlight(full: &str) -> String {
+    let cmds_or = Prov::CMDS.join("|");
 
     let mut hl = full.to_string();
     hl = Regex::new(r"(?s)^#.*").unwrap().replace_all(&hl, "\x1b[2;3m$0\x1b[22m").to_string();

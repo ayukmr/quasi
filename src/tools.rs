@@ -7,12 +7,15 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Error, Result, anyhow, bail};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use infer::MatcherType;
 use mlua::{Function, Lua, LuaSerdeExt, Table};
 use serde_json::{Map, Value, json};
+
+pub type ToolCall = Box<dyn Fn(HashMap<String, Value>) -> Result<Vec<Content>>>;
+pub type ToolRender = Box<dyn Fn(HashMap<String, Value>) -> Result<String> + Send>;
 
 pub struct Tool {
     pub name: String,
@@ -21,8 +24,7 @@ pub struct Tool {
     pub required: Vec<String>,
     pub strict: bool,
     pub dangerous: bool,
-    pub call: Box<dyn Fn(HashMap<String, Value>) -> Result<Vec<Content>>>,
-    pub render: Box<dyn Fn(HashMap<String, Value>) -> Result<String>>,
+    pub call: ToolCall,
 }
 
 impl Tool {
@@ -32,8 +34,7 @@ impl Tool {
         params: Vec<(&str, &str, &str)>,
         required: Vec<&str>,
         dangerous: bool,
-        call: Box<dyn Fn(HashMap<String, Value>) -> Result<Vec<Content>>>,
-        render: Box<dyn Fn(HashMap<String, Value>) -> Result<String>>,
+        call: ToolCall,
     ) -> Self {
         Self {
             name: name.to_string(),
@@ -43,7 +44,6 @@ impl Tool {
             strict: true,
             dangerous,
             call,
-            render,
         }
     }
 
@@ -89,15 +89,15 @@ impl Tool {
     }
 }
 
-fn lua_err(e: mlua::Error) -> anyhow::Error {
+fn lua_err(e: mlua::Error) -> Error {
     anyhow!("{e}")
 }
 
-fn key_err(key: &str) -> impl Fn(mlua::Error) -> anyhow::Error {
+fn key_err(key: &str) -> impl Fn(mlua::Error) -> Error {
     move |_| { anyhow!("`{key}` invalid or omitted") }
 }
 
-pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
+pub fn tools(renderer: Renderer) -> Result<(Vec<Tool>, HashMap<String, ToolRender>)> {
     let mut tools = vec![
         Tool::create(
             "read",
@@ -110,7 +110,6 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
             vec!["path"],
             false,
             Box::new(read),
-            Box::new(render_read),
         ),
         Tool::create(
             "write",
@@ -122,7 +121,6 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
             vec!["path", "content"],
             true,
             Box::new(write),
-            Box::new(render_write),
         ),
         Tool::create(
             "edit",
@@ -135,7 +133,6 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
             vec!["path", "old_text", "new_text"],
             true,
             Box::new(edit),
-            Box::new(render_edit),
         ),
         Tool::create(
             "bash",
@@ -146,7 +143,6 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
             vec!["command"],
             false,
             Box::new(bash),
-            Box::new(render_bash),
         ),
         Tool::create(
             "bash_unsafe",
@@ -157,9 +153,16 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
             vec!["command"],
             true,
             Box::new(bash_unsafe),
-            Box::new(render_bash_unsafe),
         ),
     ];
+
+    let mut renders: HashMap<String, ToolRender> = HashMap::new();
+
+    renders.insert("read".to_string(), Box::new(render_read));
+    renders.insert("write".to_string(), Box::new(render_write));
+    renders.insert("edit".to_string(), Box::new(render_edit));
+    renders.insert("bash".to_string(), Box::new(render_bash));
+    renders.insert("bash_unsafe".to_string(), Box::new(render_bash_unsafe));
 
     if let Ok(entries) = fs::read_dir(utils::tools_dir()) {
         for entry in entries {
@@ -226,16 +229,16 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
 
                 tools.push(
                     Tool {
-                        name,
+                        name: name.clone(),
                         description,
                         params,
                         required,
                         strict: false,
                         dangerous,
                         call: call_box,
-                        render: render_box,
                     }
                 );
+                renders.insert(name, render_box);
 
                 Ok(())
             })();
@@ -246,7 +249,7 @@ pub fn tools(renderer: Renderer) -> Result<Vec<Tool>> {
         }
     }
 
-    Ok(tools)
+    Ok((tools, renders))
 }
 
 fn str_arg(args: &HashMap<String, Value>, key: &str) -> Result<String> {

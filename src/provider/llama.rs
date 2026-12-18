@@ -1,10 +1,10 @@
-use crate::{prompt, utils};
+use crate::utils;
 use crate::provider::Provider;
 use crate::render::Renderer;
 
 use std::sync::OnceLock;
 
-use anyhow::{Result, ensure};
+use anyhow::{Error, Result, ensure};
 use serde::{Deserialize, Serialize};
 use ureq::RequestBuilder;
 use ureq::typestate::WithBody;
@@ -72,14 +72,12 @@ impl Provider for Llama {
         );
 
         let api = loop {
-            renderer.flush();
-
-            let input = prompt::prompt(None, None, prefixes_api, &[], false)?;
+            let input = renderer.prompt(None, None, prefixes_api, &[], false, false)?;
             let api = input.trim().trim_end_matches('/').to_string();
 
             let check = utils::http().get(format!("{api}/health"))
                 .call()
-                .map_err(anyhow::Error::from)
+                .map_err(Error::from)
                 .and_then(|r| {
                     ensure!(r.status() == 200, "non-200 status code");
                     Ok(())
@@ -98,15 +96,13 @@ impl Provider for Llama {
         );
 
         let key = loop {
-            renderer.flush();
-
-            if let Ok(s) = prompt::prompt(None, None, prefixes_key, &[], true) {
+            if let Ok(s) = renderer.prompt(None, None, prefixes_key, &[], true, false) {
                 let key = s.trim().to_string();
 
                 let check = utils::http().get(format!("{api}/props"))
                     .header("Authorization", format!("Bearer {key}"))
                     .call()
-                    .map_err(anyhow::Error::from)
+                    .map_err(Error::from)
                     .and_then(|r| {
                         ensure!(r.status() == 200, "non-200 status code");
                         Ok(())

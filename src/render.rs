@@ -1,17 +1,33 @@
-use crate::{prompt, utils};
-use crate::tools::Tool;
+use crate::{handler, utils};
+use crate::prompt::Prompt;
+use crate::sse::Content;
+use crate::tools::ToolRender;
 
 use std::env;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use anyhow::{Result, bail};
 use bat::{Input, PrettyPrinter};
+use nix::sys::signal::{self, SaFlags, SigAction, SigHandler, SigSet, Signal};
 use regex::Regex;
 use serde_json::Value;
+
+static RESIZED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_winch(_: c_int) {
+    RESIZED.store(true, Ordering::SeqCst);
+}
+
+pub fn install_winch() -> Result<()> {
+    let action = SigAction::new(SigHandler::Handler(on_winch), SaFlags::empty(), SigSet::empty());
+    unsafe { signal::sigaction(Signal::SIGWINCH, &action) }?;
+    Ok(())
+}
 
 static STYLE: OnceLock<String> = OnceLock::new();
 
@@ -178,27 +194,17 @@ pub fn thinking(full: &str) -> String {
     shown.join("\n").to_string()
 }
 
-pub fn tool(name: &str, tool: Option<&Tool>, input: &HashMap<String, Value>) -> (String, bool) {
-    let disp = tool.and_then(|t| (t.render)(input.clone()).ok());
+fn check(s: &str) -> String {
+    wrap(s, (Some("\x1b[32m󰄬\x1b[0m "), "  ", None))
+}
+fn cross(s: &str) -> String {
+    wrap(s, (Some("\x1b[31m󰅖\x1b[0m "), "  ", None))
+}
 
-    let (s, fb) = disp
-        .map_or_else(
-            || {
-                let mut args: Vec<(&String, &Value)> = input.iter().collect();
-                args.sort_unstable_by_key(|(k, _)| *k);
-
-                let joined = args
-                    .into_iter()
-                    .map(|(k, v)| format!("{k}: \x1b[36m{v}\x1b[0m"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-
-                (format!("\x1b[1m{name}\x1b[0m({})", joined), true)
-            },
-            |d| (d, false),
-        );
-
-    (wrap(&s, (Some("◼ "), "┃ ", Some("┗ "))), fb)
+fn decision_status(tool: &str) -> (String, String) {
+    let first = format!("\x1b[31m{tool}?⟩\x1b[0m ");
+    let cont = format!("\x1b[31m{}┃\x1b[0m ", " ".repeat(ansi_width::ansi_width(&first) - 2));
+    (first, cont)
 }
 
 #[derive(Clone)]
@@ -206,13 +212,24 @@ pub struct Renderer {
     state: Arc<Mutex<State>>,
 }
 
+enum Block {
+    Prompt { prompt: String },
+    Message { status: bool, text: String },
+    Decision { tool: String, input: String },
+    Text { text: String },
+    Thinking { thinking: String },
+    Tool { name: String, input: HashMap<String, Value> },
+}
 struct State {
-    t: usize,
     status: Option<String>,
     start: Instant,
     fresh: bool,
     last: String,
     queue: String,
+    transcript: Vec<Block>,
+    prompt: Option<Arc<Prompt>>,
+    margin: bool,
+    tools: HashMap<String, ToolRender>,
 }
 
 #[derive(Clone)]
@@ -236,18 +253,25 @@ impl Renderer {
     pub fn new() -> Self {
         Self {
             state: Arc::new(Mutex::new(State {
-                t: 0,
                 status: None,
                 start: Instant::now(),
                 fresh: false,
                 last: String::new(),
                 queue: String::new(),
+                transcript: Vec::new(),
+                prompt: None,
+                margin: false,
+                tools: HashMap::new(),
             })),
         }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap()
+    }
+
+    pub fn set_tools(&mut self, tools: HashMap<String, ToolRender>) {
+        self.state().tools = tools;
     }
 
     pub fn set_status(&self, status: Option<&str>) {
@@ -300,11 +324,43 @@ impl Renderer {
     }
 
     pub fn write_check(&self, s: &str) {
-        self.write_line(&format!("\x1b[32m󰄬\x1b[0m {s}"));
+        self.write_line(&check(s));
+        self.state().transcript.push(Block::Message { status: true, text: s.to_string() });
     }
 
     pub fn write_cross(&self, s: &str) {
-        self.write_line(&format!("\x1b[31m󰅖\x1b[0m {s}"));
+        self.write_line(&cross(s));
+        self.state().transcript.push(Block::Message { status: false, text: s.to_string() });
+    }
+
+    pub fn write_tool(&self, name: &str, input: &HashMap<String, Value>, allow_fb: bool) {
+        let disp = self.state().tools.get(name).and_then(|r| r(input.clone()).ok());
+        let (out, fb) = self.tool(name, input, disp);
+
+        if allow_fb || !fb {
+            self.write_full(&out);
+        }
+    }
+
+    fn tool(&self, name: &str, input: &HashMap<String, Value>, disp: Option<String>) -> (String, bool) {
+        let (s, fb) = disp
+            .map_or_else(
+                || {
+                    let mut args: Vec<(&String, &Value)> = input.iter().collect();
+                    args.sort_unstable_by_key(|(k, _)| *k);
+
+                    let joined = args
+                        .into_iter()
+                        .map(|(k, v)| format!("{k}: \x1b[36m{v}\x1b[0m"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+
+                    (format!("\x1b[1m{name}\x1b[0m({})", joined), true)
+                },
+                |d| (d, false),
+            );
+
+        (wrap(&s, (Some("◼ "), "│ ", Some("└ "))), fb)
     }
 
     pub fn flush(&self) {
@@ -319,16 +375,32 @@ impl Renderer {
     pub fn reset(&self) {
         self.write_line("");
         self.flush();
-        self.state().t = 0;
     }
 
     pub fn tick(&self) {
+        if self.state().last.is_empty() && RESIZED.swap(false, Ordering::SeqCst) {
+            let out = self.render_transcript();
+            print!("\x1b[?2026h\x1b[0m\x1b[2J\x1b[3J\x1b[H{out}\x1b[?2026l");
+
+            let margin = self.state().margin;
+            let prompt = &self.state().prompt;
+
+            if let Some(p) = prompt {
+                if margin {
+                    println!();
+                }
+                p.write_full();
+            }
+        }
+
+        if self.state().prompt.is_some() {
+            return;
+        }
+
         let empty = {
             let state = &mut *self.state();
 
             if let Some(status) = &state.status {
-                state.t = (state.t + 1) % 30;
-
                 let elapsed = state.start.elapsed();
 
                 let line = format!(
@@ -352,21 +424,38 @@ impl Renderer {
         }
     }
 
-    pub fn decision(&self, name: &str) -> Decision {
+    pub fn prompt(
+        &self,
+        status: Option<&str>,
+        placeholder: Option<&str>,
+        prefixes: (&str, &str),
+        cmds: &[(&str, Option<Vec<String>>)],
+        allow_empty: bool,
+        margin: bool,
+    ) -> Result<String> {
         self.flush();
-        let _guard = self.state();
-
         utils::flush_input();
 
-        let first = format!("\x1b[31m{name}?⟩\x1b[0m ");
-        let cont = format!("\x1b[31m{}┃\x1b[0m ", " ".repeat(ansi_width::ansi_width(&first) - 2));
+        let prompt = Arc::new(Prompt::new(status, placeholder, prefixes, cmds, allow_empty));
+        self.state().margin = margin;
+        self.state().prompt = Some(prompt.clone());
+
+        let out = prompt.prompt();
+        self.state().prompt = None;
+        out
+    }
+
+    pub fn decision(&self, tool: &str) -> Decision {
+        let (first, cont) = decision_status(tool);
 
         loop {
-            if let Ok(s) = prompt::prompt(None, Some("y/n/A/X/reason"), (first.as_str(), cont.as_str()), &[], false) {
+            if let Ok(s) = self.prompt(None, Some("y/n/A/X/reason"), (first.as_str(), cont.as_str()), &[], false, false) {
+                self.state().transcript.push(Block::Decision {
+                    tool: tool.to_string(),
+                    input: s.to_string(),
+                });
+
                 let ans = s.trim();
-                if ans.is_empty() {
-                    continue;
-                }
                 let lower = ans.to_lowercase();
 
                 return if lower == "y" || lower == "yes" {
@@ -389,6 +478,72 @@ impl Renderer {
 
         state.queue += "\n";
         state.last.clear();
+    }
+
+    pub fn push_prompt(&self, prompt: &str) {
+        self.state().transcript.push(Block::Prompt { prompt: prompt.to_string() });
+    }
+
+    pub fn push_block(&self, c: &Content) {
+        let blk = match c {
+            Content::Text { text, .. } => Block::Text { text: text.clone() },
+            Content::Thinking { thinking, .. } => Block::Thinking { thinking: thinking.clone() },
+            Content::ToolUse { name, input, .. } => Block::Tool { name: name.clone(), input: input.clone() },
+            _ => return,
+        };
+        self.state().transcript.push(blk);
+    }
+
+    pub fn render_transcript(&self) -> String {
+        let mut out = Vec::new();
+        let state = self.state();
+
+        for block in state.transcript.iter().rev() {
+            let add = match block {
+                Block::Prompt { prompt: p } => {
+                    let hl = handler::highlight(p);
+                    format!("\n{}", prompt(&hl))
+                }
+                Block::Message { status, text } => {
+                    if *status {
+                        check(text)
+                    } else {
+                        cross(text)
+                    }
+                }
+                Block::Decision { tool, input } => {
+                    let (first, cont) = decision_status(tool);
+                    wrap(input, (Some(&first), &cont, None))
+                }
+                Block::Text { text, .. } => {
+                    glamour(text)
+                }
+                Block::Thinking { thinking: t, .. } => {
+                    thinking(t)
+                }
+                Block::Tool { name, input, .. } => {
+                    let disp = state.tools.get(name).and_then(|r| r(input.clone()).ok());
+                    self.tool(name, input, disp).0
+                }
+            };
+            out.push(add);
+
+            if out.iter().map(|s| s.lines().count()).sum::<usize>() > 500 {
+                out.push("\x1b[1m[cut off at 500 lines...]\x1b[0m".to_string());
+                break;
+            }
+        }
+
+        format!(
+            "{}\n",
+            out.iter()
+                .rev()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join("\n")
+                .replace("\n", "\r\n")
+                .trim(),
+        )
     }
 }
 

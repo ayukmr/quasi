@@ -1,7 +1,6 @@
 use crate::{agent, utils};
 use crate::provider::Prov;
 use crate::render::{self, Renderer, StatusGuard};
-use crate::tools::Tool;
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
@@ -87,7 +86,6 @@ pub enum Content {
         thinking: String,
         signature: String,
     },
-    RedactedThinking { data: String },
     ToolUse {
         id: String,
         name: String,
@@ -127,7 +125,7 @@ pub struct FileSource {
     pub data: String,
 }
 
-pub fn req(body: &Value, provider: &mut Prov, tools: &[Tool], renderer: Renderer) -> Result<Response> {
+pub fn req(body: &Value, provider: &mut Prov, renderer: Renderer) -> Result<Response> {
     provider.ensure(renderer.clone())?;
 
     let _guard = StatusGuard::new(renderer.clone());
@@ -152,7 +150,7 @@ pub fn req(body: &Value, provider: &mut Prov, tools: &[Tool], renderer: Renderer
                 bail!("api status {status}: \"{error}\"");
             }
 
-            handle_resp(resp.into_body().into_reader(), tools, renderer)
+            handle_resp(resp.into_body().into_reader(), renderer)
         }
         Err(_) if agent::INTERRUPTED.load(Ordering::SeqCst) => {
             Ok(Response {
@@ -278,7 +276,7 @@ pub struct Usage {
     pub output_tokens: u32,
 }
 
-fn handle_resp(resp: BodyReader<'static>, tools: &[Tool], renderer: Renderer) -> Result<Response> {
+fn handle_resp(resp: BodyReader<'static>, renderer: Renderer) -> Result<Response> {
     let mut reader = BufReader::new(resp);
     let mut content = Vec::new();
 
@@ -297,9 +295,9 @@ fn handle_resp(resp: BodyReader<'static>, tools: &[Tool], renderer: Renderer) ->
                             .with_context(|| format!("failed to parse {}", json_buf.trim()))?;
                     }
 
-                    let tool = tools.iter().find(|t| &t.name == name);
-                    renderer.write_full(&render::tool(name, tool, input).0);
+                    renderer.write_tool(name, input, true);
                 }
+                renderer.push_block(&c);
                 content.push(c);
             }
 
@@ -341,7 +339,7 @@ fn handle_resp(resp: BodyReader<'static>, tools: &[Tool], renderer: Renderer) ->
 
                 let status = match content_block {
                     Content::Text { .. } => "generating",
-                    Content::Thinking { .. } | Content::RedactedThinking { .. } => "pondering",
+                    Content::Thinking { .. } => "pondering",
                     Content::ToolUse { ref name, .. } => &format!("drafting {name}"),
                     _ => "futzing",
                 };
@@ -372,14 +370,14 @@ fn handle_resp(resp: BodyReader<'static>, tools: &[Tool], renderer: Renderer) ->
                     ContentDelta::InputJsonDelta { delta } => {
                         json_buf += &delta;
 
-                        if !json_buf.is_empty() && let Some(ref c) = cur && let Content::ToolUse { name, .. } = c && let Some(tool) = tools.iter().find(|t| &t.name == name) {
+                        if !json_buf.is_empty() &&
+                            let Some(ref c) = cur &&
+                            let Content::ToolUse { name, .. } = c
+                        {
                             let input = serde_json::from_str(&partial_json_fixer::fix_json(&json_buf))
                                 .with_context(|| format!("failed to parse {}", json_buf.trim()))?;
 
-                            let (render, fallback) = render::tool(name, Some(tool), &input);
-                            if !fallback {
-                                renderer.write_full(&render);
-                            }
+                            renderer.write_tool(name, &input, false);
                         }
                     }
                     _ => {}

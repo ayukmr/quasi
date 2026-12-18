@@ -1,4 +1,4 @@
-use crate::{handler, render, utils};
+use crate::utils;
 use crate::config::Config;
 use crate::provider::Prov;
 use crate::render::{Decision, Renderer, StatusGuard};
@@ -59,7 +59,7 @@ fn fallback_prov() -> String {
 }
 
 impl Agent {
-    pub fn new(renderer: Renderer) -> Result<Agent> {
+    pub fn new(renderer: Renderer, tools: Vec<Tool>) -> Result<Agent> {
         let provider = Prov::from_env(renderer.clone())?;
         let config = Config::get();
         let model = config.defaults.get(provider.name()).unwrap_or(&provider.default()).to_string();
@@ -68,9 +68,9 @@ impl Agent {
             config,
             model,
             provider,
+            tools,
             thinking: "low".to_string(),
             renderer: renderer.clone(),
-            tools: tools::tools(renderer)?,
             messages: Vec::new(),
             usage: Usage::default(),
             yolo: false,
@@ -79,49 +79,25 @@ impl Agent {
         })
     }
 
-    pub fn load(renderer: Renderer, name: &str) -> Result<Self> {
+    pub fn load(name: &str, renderer: Renderer, tools: Vec<Tool>) -> Result<Self> {
         let file = utils::state_dir().join(format!("{name}.json"));
         let json = fs::read_to_string(file).context(format!("save \"{name}\" was not found"))?;
         let save: AgentSave = serde_json::from_str(&json)?;
 
-        let tools = tools::tools(renderer.clone())?;
-        let provider = Prov::from_str(&save.provider, renderer.clone())?;
-
-        let mut out = Vec::new();
-        for msg in save.messages.iter().rev() {
-            for cont in msg.content.iter().rev() {
-                match cont {
-                    Content::Text { text, .. } => {
-                        match msg.role {
-                            Role::User => {
-                                let hl = handler::highlight(text, &provider.cmds());
-                                out.push(format!("\n{}\n", render::prompt(&hl)));
-                            }
-                            Role::Assistant => {
-                                out.push(format!("{}\n", render::glamour(text)));
-                            }
-                            _ => {}
-                        }
+        for msg in save.messages.iter() {
+            for c in &msg.content {
+                if matches!(msg.role, Role::User) {
+                    if let Content::Text { text, .. } = c {
+                        renderer.push_prompt(text);
                     }
-                    Content::Thinking { thinking, .. } if !thinking.trim().is_empty() => {
-                        out.push(format!("{}\n", render::thinking(thinking)));
-                    }
-                    Content::ToolUse { name, input, .. } => {
-                        let tool = tools.iter().find(|t| &t.name == name);
-                        out.push(format!("{}\n", render::tool(name, tool, input).0));
-                    }
-                    _ => {}
+                } else {
+                    renderer.push_block(c);
                 }
             }
-
-            if out.iter().map(|s| s.lines().count()).sum::<usize>() > 500 {
-                out.push("\x1b[1m[cut off at 500 lines...]\x1b[0m\n".to_string());
-                break;
-            }
         }
+        print!("{}", renderer.render_transcript());
 
-        print!("{}", out.iter().rev().map(String::as_str).collect::<String>());
-
+        let provider = Prov::from_str(&save.provider, renderer.clone())?;
         let config = Config::get();
 
         let model = if provider.models().into_iter().any(|(_, f)| f == save.model) {
@@ -247,7 +223,11 @@ impl Agent {
     }
 
     pub fn reload(&mut self) -> Result<()> {
-        self.tools = tools::tools(self.renderer.clone())?;
+        let (tools, renders) = tools::tools(self.renderer.clone())?;
+
+        self.tools = tools;
+        self.renderer.set_tools(renders);
+
         Ok(())
     }
 
@@ -288,8 +268,8 @@ impl Agent {
 
     fn rewind(&mut self) {
         if let Some(m) = self.messages.last_mut() && matches!(m.role, Role::Assistant) {
-            m.content.retain(|c| matches!(c, Content::Text { .. } | Content::Thinking { .. } | Content::RedactedThinking { .. }));
-            if matches!(m.content.last(), Some(Content::Thinking { .. }) | Some(Content::RedactedThinking { .. })) {
+            m.content.retain(|c| matches!(c, Content::Text { .. } | Content::Thinking { .. }));
+            if matches!(m.content.last(), Some(Content::Thinking { .. })) {
                 m.content.pop();
             }
             if m.content.is_empty() {
@@ -317,7 +297,6 @@ impl Agent {
             let resp = sse::req(
                 &self.body(true),
                 &mut self.provider,
-                &self.tools,
                 self.renderer.clone(),
             )?;
 

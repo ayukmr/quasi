@@ -1,28 +1,27 @@
 use crate::{handler, render, utils};
 
 use std::io::{self, Write};
+use std::sync::{Mutex, MutexGuard};
 
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow};
 use nix::unistd;
 use nix::sys::termios::{self, Termios};
 use unicode_segmentation::UnicodeSegmentation;
 
-pub fn prompt(
-    status: Option<&str>,
-    placeholder: Option<&str>,
-    prefixes: (&str, &str),
-    cmds: &[(&str, Option<Vec<String>>)],
-    allow_empty: bool,
-) -> Result<String> {
-    Prompt::new(status, placeholder, prefixes, cmds, allow_empty).prompt()
+pub struct Prompt {
+    state: Mutex<State>,
 }
 
-struct Prompt {
+struct State {
     status: Option<String>,
     placeholder: Option<String>,
     prefixes: (String, String),
     cmds: Vec<(String, Option<Vec<String>>)>,
     allow_empty: bool,
+
+    out: Vec<u8>,
+    esc: Option<String>,
+    paste: bool,
 
     cursor: usize,
     full: String,
@@ -49,181 +48,204 @@ impl Prompt {
             .collect();
 
         Self {
-            status,
-            placeholder,
-            prefixes,
-            cmds,
-            allow_empty,
-            cursor: 0,
-            full: String::new(),
-            old: String::new(),
-            frame: String::new(),
-            completions: None,
-            cur_cmp: 0,
+            state: Mutex::new(State {
+                status,
+                placeholder,
+                prefixes,
+                cmds,
+                allow_empty,
+
+                out: Vec::new(),
+                esc: None,
+                paste: false,
+
+                cursor: 0,
+                full: String::new(),
+                old: String::new(),
+                frame: String::new(),
+                completions: None,
+                cur_cmp: 0,
+            }),
         }
     }
 
-    pub fn prompt(&mut self) -> Result<String> {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap()
+    }
+
+    pub fn prompt(&self) -> Result<String> {
         let orig = termios::tcgetattr(io::stdin())?;
 
         let mut cfg = orig.clone();
         termios::cfmakeraw(&mut cfg);
         termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &cfg)?;
 
-        let mut out = Vec::new();
-
-        let mut byte = [0u8; 1];
-        let mut esc: Option<String> = None;
-        let mut paste = false;
-
         print!("\x1b[?25h\x1b[6 q\x1b[?2004h");
         let _ = io::stdout().flush();
-        self.write_full();
+        self.state().write_full();
+
+        let mut byte = [0u8; 1];
 
         loop {
-            self.flush();
+            self.state().flush();
 
             if unistd::read(io::stdin(), &mut byte).is_ok() {
                 let b = byte[0];
 
-                match b {
-                    b'\x1b' => esc = Some("\x1b".to_string()),
-                    b'\x03' if !paste => {
-                        self.goto_end();
-
-                        self.full.clear();
-                        self.cursor = 0;
-
-                        self.write_full();
-                    }
-                    b'\x04' if !paste => {
-                        self.finish(false, orig);
-                        bail!("prompt cancelled by ^D");
-                    }
-                    b'\x0d' if !paste => {
-                        if !self.allow_empty && self.full.trim().is_empty() {
-                            continue;
-                        }
-
-                        self.finish(true, orig);
-                        return Ok(self.full.clone());
-                    }
-                    b'\x7f' if !paste => {
-                        if self.cursor == 0 {
-                            continue;
-                        }
-
-                        self.goto_end();
-
-                        let (idx, grp) = self.full.grapheme_indices(true).nth(self.cursor - 1).unwrap();
-                        let len = grp.len();
-                        self.full.replace_range(idx..idx + len, "");
-                        self.cursor -= 1;
-
-                        self.write_full();
-                    }
-                    b'\t' if !paste => self.complete(true),
-                    b'\x01' | b'\x05' if !paste => {
-                        self.completions = None;
-                        self.cur_cmp = 0;
-
-                        let rows_full = self.cursor_pos().1;
-                        let len = self.full.graphemes(true).count();
-
-                        match b {
-                            b'\x01' => self.cursor = 0,
-                            b'\x05' => self.cursor = len,
-                            _ => {}
-                        }
-
-                        self.move_cursor(rows_full);
-                    }
-                    _ if b == b'\n' || b >= 0x20 => out.push(b),
-                    _ => {}
-                }
-                if b != b'\t' && esc.is_none() {
-                    self.completions = None;
-                    self.cur_cmp = 0;
-                }
-
-                if !out.is_empty() {
-                    match str::from_utf8(&out) {
-                        Ok(s) => {
-                            if let Some(ref mut esc) = esc {
-                                *esc += s;
-                            } else {
-                                if !paste {
-                                    self.goto_end();
-                                }
-
-                                let idx = self.cursor_idx();
-                                self.full.insert_str(idx, s);
-                                self.cursor += s.graphemes(true).count();
-
-                                if !paste {
-                                    self.write_full();
-                                }
-                            }
-                            out.clear();
-                        }
-                        Err(e) => {
-                            out.drain(..e.valid_up_to());
-                            if let Some(n) = e.error_len() {
-                                out.drain(..n);
-                            }
-                        }
-                    }
-                }
-
-                if let Some(ref e) = esc && let Some(prefix) = e.get(..2) {
-                    let end = e.len() > 2 && match prefix {
-                        "\x1b[" => {
-                            ('\x40'..='\x7e').contains(&e.chars().last().unwrap())
-                        }
-                        "\x1b]" | "\x1bP" | "\x1bX" | "\x1b^" | "\x1b_" => {
-                            let last = e.len() - 1;
-                            &e[last..] == "\x07" || &e[last - 1..] == "\x1b\x5c"
-                        }
-                        _ => true,
-                    };
-
-                    if !end {
-                        continue;
-                    }
-
-                    match e.as_str() {
-                        "\x1b[D" | "\x1b[C" => {
-                            self.completions = None;
-                            self.cur_cmp = 0;
-
-                            let rows_full = self.cursor_pos().1;
-                            let len = self.full.graphemes(true).count();
-
-                            match e.as_str() {
-                                "\x1b[D" if self.cursor > 0 => self.cursor -= 1,
-                                "\x1b[C" if self.cursor < len => self.cursor += 1,
-                                _ => {}
-                            }
-
-                            self.move_cursor(rows_full);
-                        }
-                        "\x1b[Z" => {
-                            self.complete(false);
-                        }
-                        "\x1b[200~" => {
-                            paste = true;
-                            self.goto_end();
-                        }
-                        "\x1b[201~" => {
-                            paste = false;
-                            self.write_full();
-                        }
-                        _ => {}
-                    }
-                    esc = None;
+                match self.state().handle_byte(b, &orig) {
+                    None => {}
+                    Some(out) => return out,
                 }
             }
         }
+    }
+
+    pub fn write_full(&self) {
+        self.state().write_full();
+        self.state().flush();
+    }
+}
+
+impl State {
+    fn handle_byte(&mut self, byte: u8, orig: &Termios) -> Option<Result<String>> {
+        match byte {
+            b'\x1b' => self.esc = Some("\x1b".to_string()),
+            b'\x03' if !self.paste => {
+                self.goto_end();
+
+                self.full.clear();
+                self.cursor = 0;
+
+                self.write_full();
+            }
+            b'\x04' if !self.paste => {
+                self.finish(false, orig);
+                return Some(Err(anyhow!("prompt cancelled by ^D")));
+            }
+            b'\x0d' if !self.paste => {
+                if !self.allow_empty && self.full.trim().is_empty() {
+                    return None;
+                }
+
+                self.finish(true, orig);
+                return Some(Ok(self.full.clone()));
+            }
+            b'\x7f' if !self.paste => {
+                if self.cursor == 0 {
+                    return None;
+                }
+
+                self.goto_end();
+
+                let (idx, grp) = self.full.grapheme_indices(true).nth(self.cursor - 1).unwrap();
+                let len = grp.len();
+                self.full.replace_range(idx..idx + len, "");
+                self.cursor -= 1;
+
+                self.write_full();
+            }
+            b'\t' if !self.paste => self.complete(true),
+            b'\x01' | b'\x05' if !self.paste => {
+                self.completions = None;
+                self.cur_cmp = 0;
+
+                let rows_full = self.cursor_pos().1;
+                let len = self.full.graphemes(true).count();
+
+                match byte {
+                    b'\x01' => self.cursor = 0,
+                    b'\x05' => self.cursor = len,
+                    _ => {}
+                }
+
+                self.move_cursor(rows_full);
+            }
+            _ if byte == b'\n' || byte >= 0x20 => self.out.push(byte),
+            _ => {}
+        }
+        if byte != b'\t' && self.esc.is_none() {
+            self.completions = None;
+            self.cur_cmp = 0;
+        }
+
+        if !self.out.is_empty() {
+            match str::from_utf8(&self.out.clone()) {
+                Ok(s) => {
+                    if let Some(ref mut esc) = self.esc {
+                        *esc += s;
+                    } else {
+                        if !self.paste {
+                            self.goto_end();
+                        }
+
+                        let idx = self.cursor_idx();
+                        self.full.insert_str(idx, s);
+                        self.cursor += s.graphemes(true).count();
+
+                        if !self.paste {
+                            self.write_full();
+                        }
+                    }
+                    self.out.clear();
+                }
+                Err(e) => {
+                    self.out.drain(..e.valid_up_to());
+                    if let Some(n) = e.error_len() {
+                        self.out.drain(..n);
+                    }
+                }
+            }
+        }
+
+        if let Some(ref e) = self.esc && let Some(prefix) = e.get(..2) {
+            let end = e.len() > 2 && match prefix {
+                "\x1b[" => {
+                    ('\x40'..='\x7e').contains(&e.chars().last().unwrap())
+                }
+                "\x1b]" | "\x1bP" | "\x1bX" | "\x1b^" | "\x1b_" => {
+                    let last = e.len() - 1;
+                    &e[last..] == "\x07" || &e[last - 1..] == "\x1b\x5c"
+                }
+                _ => true,
+            };
+
+            if !end {
+                return None;
+            }
+
+            match e.as_str() {
+                "\x1b[D" | "\x1b[C" => {
+                    self.completions = None;
+                    self.cur_cmp = 0;
+
+                    let rows_full = self.cursor_pos().1;
+                    let len = self.full.graphemes(true).count();
+
+                    match e.as_str() {
+                        "\x1b[D" if self.cursor > 0 => self.cursor -= 1,
+                        "\x1b[C" if self.cursor < len => self.cursor += 1,
+                        _ => {}
+                    }
+
+                    self.move_cursor(rows_full);
+                }
+                "\x1b[Z" => {
+                    self.complete(false);
+                }
+                "\x1b[200~" => {
+                    self.paste = true;
+                    self.goto_end();
+                }
+                "\x1b[201~" => {
+                    self.paste = false;
+                    self.write_full();
+                }
+                _ => {}
+            }
+            self.esc = None;
+        }
+
+        None
     }
 
     fn flush(&mut self) {
@@ -275,11 +297,7 @@ impl Prompt {
     }
 
     fn write_full(&mut self) {
-        let cs: Vec<(&str, Option<Vec<String>>)> = self.cmds
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.clone()))
-            .collect();
-        let hl = handler::highlight(&self.full, &cs);
+        let hl = handler::highlight(&self.full);
 
         let indent = if hl.is_empty() {
             self.prefixes.0.to_string()
@@ -331,7 +349,7 @@ impl Prompt {
         }
     }
 
-    fn finish(&mut self, erase: bool, orig: Termios) {
+    fn finish(&mut self, erase: bool, orig: &Termios) {
         self.goto_end();
         if let Some(ref s) = self.status {
             if erase {
@@ -343,7 +361,7 @@ impl Prompt {
         self.frame += "\x1b[?25l\x1b[?2004l\n";
         self.flush();
 
-        let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &orig);
+        let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, orig);
     }
 
     fn complete(&mut self, forward: bool) {

@@ -126,6 +126,22 @@ impl Prov {
         delegate!(self, recache)
     }
 
+    pub const CMDS: &[&str] = &[
+        "/model",
+        "/think",
+        "/provider",
+        "/save",
+        "/incognito",
+        "/yolo",
+        "/fast",
+        "/zdr",
+        "/default",
+        "/reload",
+        "/erase",
+        "/recache",
+        "/reauth",
+    ];
+
     pub fn cmds(&self) -> Vec<(&str, Option<Vec<String>>)> {
         vec![
             ("/model", Some(self.models().into_iter().map(|(s, _)| s).collect())),

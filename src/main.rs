@@ -1,4 +1,4 @@
-use quasi::{handler, prompt, utils};
+use quasi::{handler, tools, utils};
 use quasi::agent::{self, Agent};
 use quasi::render::{self, Renderer};
 
@@ -30,11 +30,15 @@ fn main() {
     }
 }
 
-fn run(renderer: Renderer) -> Result<()> {
+fn run(mut renderer: Renderer) -> Result<()> {
     ctrlc::set_handler(|| {
         agent::INTERRUPTED.store(true, Ordering::SeqCst);
         utils::abort_http();
     })?;
+    render::install_winch()?;
+
+    let (tools, renders) = tools::tools(renderer.clone())?;
+    renderer.set_tools(renders);
 
     let mut name = None;
     let mut incognito = false;
@@ -56,9 +60,9 @@ fn run(renderer: Renderer) -> Result<()> {
     }
 
     let mut agent = if let Some(name) = name {
-        Agent::load(renderer.clone(), &name)?
+        Agent::load(&name, renderer.clone(), tools)?
     } else {
-        Agent::new(renderer.clone())?
+        Agent::new(renderer.clone(), tools)?
     };
     agent.incognito = incognito;
 
@@ -108,12 +112,13 @@ fn run(renderer: Renderer) -> Result<()> {
             render::tokens(agent.usage.output_tokens),
         );
 
-        let readline = prompt::prompt(
+        let readline = renderer.prompt(
             Some(&line),
             first.then_some("prompt or command..."),
             ("\x1b[35m┃\x1b[0m ", "\x1b[35m┃\x1b[0m "),
             &agent.provider.cmds(),
             false,
+            true,
         );
         first = false;
 
