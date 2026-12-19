@@ -1,5 +1,5 @@
 use crate::{handler, utils};
-use crate::prompt::Prompt;
+use crate::prompt::{Prompt, PromptResp};
 use crate::sse::Content;
 use crate::tools::ToolRender;
 
@@ -105,39 +105,36 @@ pub fn tokens(n: u32) -> String {
 }
 
 pub fn prompt(s: &str) -> String {
-    wrap(s, (None, "\x1b[35m┃\x1b[0m ", None))
+    wrap(s, (None, "\x1b[35m┃\x1b[0m "))
 }
 
-pub fn wrap(s: &str, prefixes: (Option<&str>, &str, Option<&str>)) -> String {
+pub fn wrap(s: &str, prefixes: (Option<&str>, &str)) -> String {
     let cont = prefixes.1;
     let start = prefixes.0.unwrap_or(cont);
-    let end = prefixes.2.unwrap_or(cont);
 
     let chars: Vec<char> = s.chars().collect();
     let mut iter = chars.iter().peekable();
     let mut out = Vec::new();
 
-    let esc = Regex::new(r"\x1b\[[0-9;]*m").unwrap();
-
     let cols = utils::size().0 - 1;
-    let mut cur = String::new();
-    let mut first = true;
+    let mut cur = start.to_string();
+
+    let esc = Regex::new(r"\x1b\[[0-9;]*m").unwrap();
 
     while let Some(ch) = iter.peek() {
         let new = format!("{cur}{ch}");
-        let prefix = if first { start } else { cont };
-        let fits = cols as isize - ansi_width::ansi_width(&new) as isize >= ansi_width::ansi_width(prefix) as isize;
+        let fits = ansi_width::ansi_width(&new) <= cols;
 
         if ch != &&'\n' && fits {
             cur = new;
         } else {
             out.push(cur);
+
             let last = out.last().unwrap();
-
             let reset = last.find("\x1b[0m").map_or(0, |i| i + 1);
-            cur = esc.find_iter(&last[reset..]).map(|m| m.as_str()).collect::<Vec<_>>().join("");
 
-            first = false;
+            let e = esc.find_iter(&last[reset..]).map(|m| m.as_str()).collect::<Vec<_>>().join("");
+            cur = format!("{cont}{e}");
         }
 
         if ch == &&'\n' || fits {
@@ -148,24 +145,7 @@ pub fn wrap(s: &str, prefixes: (Option<&str>, &str, Option<&str>)) -> String {
         out.push(cur);
     }
 
-    let len = out.len();
-
-    out
-        .iter()
-        .enumerate()
-        .map(|(i, l)| {
-            let prefix = if i == 0 {
-                start
-            } else if i == len - 1 {
-                end
-            } else {
-                cont
-            };
-
-            format!("{prefix}{l}\x1b[0m")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    out.join("\n")
 }
 
 pub fn rows(s: &str) -> usize {
@@ -174,12 +154,12 @@ pub fn rows(s: &str) -> usize {
 }
 
 pub fn thinking(full: &str) -> String {
-    let wrapped = wrap(full, (None, "", None));
+    let wrapped = wrap(full, (None, ""));
     let lines: Vec<&str> = wrapped.split("\n").collect();
 
     let mut shown = lines[lines.len().saturating_sub(utils::size().1 / 3)..]
         .iter()
-        .map(|l| if l.trim().is_empty() { String::new() } else { format!("\x1b[2m{l}\x1b[0m") })
+        .map(|l| if l.trim().is_empty() { String::new() } else { format!("\x1b[2;3m{l}\x1b[0m") })
         .collect::<Vec<_>>();
 
     let hidden = lines.len() - shown.len();
@@ -191,24 +171,18 @@ pub fn thinking(full: &str) -> String {
         ));
     }
 
-    shown.join("\n").to_string()
+    shown.join("\n")
 }
 
 pub fn wrap_tool(s: &str) -> String {
-    wrap(s, (Some("◼ "), "│ ", Some("└ ")))
+    wrap(s, (Some("● "), "│ "))
 }
 
 fn check(s: &str) -> String {
-    wrap(s, (Some("\x1b[32m󰄬\x1b[0m "), "  ", None))
+    wrap(s, (Some("\x1b[32m󰄬\x1b[0m "), "  "))
 }
 fn cross(s: &str) -> String {
-    wrap(s, (Some("\x1b[31m󰅖\x1b[0m "), "  ", None))
-}
-
-fn decision_status(tool: &str) -> (String, String) {
-    let first = format!("\x1b[31m{tool}?⟩\x1b[0m ");
-    let cont = format!("\x1b[31m{}┃\x1b[0m ", " ".repeat(ansi_width::ansi_width(&first) - 2));
-    (first, cont)
+    wrap(s, (Some("\x1b[31m󰅖\x1b[0m "), "  "))
 }
 
 #[derive(Clone)]
@@ -217,9 +191,9 @@ pub struct Renderer {
 }
 
 enum Block {
-    Prompt { prompt: String },
+    MainPrompt { prompt: String },
+    Prompt { prefixes: (String, String), input: String },
     Message { status: bool, text: String },
-    Decision { tool: String, input: String },
     Text { text: String },
     Thinking { thinking: String },
     Tool { rendered: String },
@@ -325,7 +299,7 @@ impl Renderer {
     }
 
     pub fn write_line(&self, s: &str) {
-        self.state().queue += &format!("\r\x1b[2K{s}\n");
+        self.state().queue += &format!("{s}\n");
     }
 
     pub fn write_check(&self, s: &str) {
@@ -429,30 +403,34 @@ impl Renderer {
         prefixes: (&str, &str),
         cmds: &[(&str, Option<Vec<String>>)],
         allow_empty: bool,
-        margin: bool,
-    ) -> Result<String> {
+        main: bool,
+    ) -> PromptResp {
         self.flush();
         utils::flush_input();
 
         let prompt = Arc::new(Prompt::new(status, placeholder, prefixes, cmds, allow_empty));
-        self.state().margin = margin;
+        self.state().margin = main;
         self.state().prompt = Some(prompt.clone());
 
         let out = prompt.prompt();
         self.state().prompt = None;
+
+        if !main {
+            self.state().transcript.push(Block::Prompt {
+                prefixes: (prefixes.0.to_string(), prefixes.1.to_string()),
+                input: out.text.clone(),
+            });
+        }
+
         out
     }
 
     pub fn decision(&self, tool: &str) -> Decision {
-        let (first, cont) = decision_status(tool);
+        let first = format!("\x1b[31m{tool}?⟩\x1b[0m ");
+        let cont = format!("\x1b[31m{}┃\x1b[0m ", " ".repeat(ansi_width::ansi_width(&first) - 2));
 
         loop {
-            if let Ok(s) = self.prompt(None, Some("y/n/A/X/reason"), (first.as_str(), cont.as_str()), &[], false, false) {
-                self.state().transcript.push(Block::Decision {
-                    tool: tool.to_string(),
-                    input: s.to_string(),
-                });
-
+            if let Ok(s) = self.prompt(None, Some("y/n/A/X/reason"), (first.as_str(), cont.as_str()), &[], false, false).into_res() {
                 let ans = s.trim();
                 let lower = ans.to_lowercase();
 
@@ -479,7 +457,7 @@ impl Renderer {
     }
 
     pub fn push_prompt(&self, prompt: &str) {
-        self.state().transcript.push(Block::Prompt { prompt: prompt.to_string() });
+        self.state().transcript.push(Block::MainPrompt { prompt: prompt.to_string() });
     }
 
     pub fn push_block(&self, c: &Content) {
@@ -504,11 +482,15 @@ impl Renderer {
             return String::new();
         }
 
-        for block in state.transcript.iter_mut().rev() {
+        let mut it = state.transcript.iter_mut().rev().peekable();
+
+        while let Some(block) = it.next() {
+            let margin = if matches!(it.peek(), Some(Block::MainPrompt { .. })) { "" } else { "\n" };
+
             let add = match block {
-                Block::Prompt { prompt: p } => {
+                Block::MainPrompt { prompt: p } => {
                     let hl = handler::highlight(p);
-                    format!("\n{}", prompt(&hl))
+                    format!("{margin}{}\n", prompt(&hl))
                 }
                 Block::Message { status, text } => {
                     if *status {
@@ -517,18 +499,17 @@ impl Renderer {
                         cross(text)
                     }
                 }
-                Block::Decision { tool, input } => {
-                    let (first, cont) = decision_status(tool);
-                    wrap(input, (Some(&first), &cont, None))
+                Block::Prompt { prefixes, input } => {
+                    wrap(input, (Some(&prefixes.0), &prefixes.1))
                 }
                 Block::Text { text, .. } => {
-                    glamour(text)
+                    format!("{margin}{}", glamour(text))
                 }
                 Block::Thinking { thinking: t, .. } => {
-                    thinking(t)
+                    format!("{margin}{}", thinking(t))
                 }
                 Block::Tool { rendered } => {
-                    wrap_tool(rendered)
+                    format!("{margin}{}", wrap_tool(rendered))
                 }
                 Block::LazyTool { name, input } => {
                     let s = state.tools.get(name).and_then(|r| r(input.clone()).ok());
@@ -537,7 +518,7 @@ impl Renderer {
                     let wrapped = wrap_tool(&rendered);
                     *block = Block::Tool { rendered };
 
-                    wrapped
+                    format!("{margin}{wrapped}")
                 }
             };
             out.push(add);
@@ -548,16 +529,13 @@ impl Renderer {
             }
         }
 
-        format!(
-            "{}\n",
-            out.iter()
-                .rev()
-                .map(String::as_str)
-                .collect::<Vec<_>>()
-                .join("\n")
-                .replace("\n", "\r\n")
-                .trim(),
-        )
+        let s = out.iter()
+            .rev()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace("\n", "\r\n");
+        format!("{}\n", s.trim())
     }
 }
 

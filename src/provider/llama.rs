@@ -67,12 +67,12 @@ impl Provider for Llama {
 
     fn setup(renderer: Renderer) -> Result<Self> {
         let prefixes_api = (
-            "api url⟩ ",
-            "       ┃ ",
+            "\x1b[33mapi url⟩\x1b[0m ",
+            "       \x1b[33m┃\x1b[0m ",
         );
 
         let api = loop {
-            let input = renderer.prompt(None, None, prefixes_api, &[], false, false)?;
+            let input = renderer.prompt(None, None, prefixes_api, &[], false, false).into_res()?;
             let api = input.trim().trim_end_matches('/').to_string();
 
             let check = utils::http().get(format!("{api}/health"))
@@ -91,12 +91,12 @@ impl Provider for Llama {
         };
 
         let prefixes_key = (
-            "key (optional)⟩ ",
-            "              ┃ ",
+            "\x1b[33mkey (optional)⟩\x1b[0m ",
+            "              \x1b[33m┃\x1b[0m ",
         );
 
         let key = loop {
-            if let Ok(s) = renderer.prompt(None, None, prefixes_key, &[], true, false) {
+            if let Ok(s) = renderer.prompt(None, None, prefixes_key, &[], true, false).into_res() {
                 let key = s.trim().to_string();
 
                 let check = utils::http().get(format!("{api}/props"))

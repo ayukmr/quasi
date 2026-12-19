@@ -350,6 +350,7 @@ fn handle_resp(resp: BodyReader<'static>, renderer: Renderer) -> Result<Response
                     _ => "futzing",
                 };
                 renderer.set_status(Some(status));
+                renderer.write_line("");
 
                 cur = Some(content_block);
                 json_buf.clear();

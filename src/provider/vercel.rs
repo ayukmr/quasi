@@ -85,12 +85,12 @@ impl Provider for Vercel {
 
     fn setup(renderer: Renderer) -> Result<Self> {
         let prefixes = (
-            "vercel key⟩ ",
-            "          ┃ ",
+            "\x1b[33mvercel key⟩\x1b[0m ",
+            "          \x1b[33m┃\x1b[0m ",
         );
 
         loop {
-            let input = renderer.prompt(None, None, prefixes, &[], false, false)?;
+            let input = renderer.prompt(None, None, prefixes, &[], false, false).into_res()?;
             let key = input.trim();
 
             let check = utils::http().get("https://ai-gateway.vercel.sh/v1/credits")

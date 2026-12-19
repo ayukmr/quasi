@@ -24,12 +24,14 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
     let rest = split.get(1).filter(|s| !s.trim().is_empty());
 
     let no_arg = |cmd| -> Result<()> {
+        agent.renderer.write_line("");
         if rest.is_some() {
             bail!("{cmd} takes no arguments");
         }
         Ok(())
     };
     let req_arg = |cmd| -> Result<&&str> {
+        agent.renderer.write_line("");
         rest.context(format!("{cmd} requires an argument"))
     };
 
@@ -65,10 +67,12 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.renderer.write_check(&format!("provider swapped to {prov}"));
         }
         "/save" if let Some(name) = rest => {
+            agent.renderer.write_line("");
             agent.update_save(name).map_err(process_err("saving"))?;
             agent.renderer.write_check(&format!("saved to {name}"));
         }
         "/save" => {
+            agent.renderer.write_line("");
             let save = agent.save().map_err(process_err("saving"))?;
             agent.renderer.write_check(&format!("saved to {save}"));
         }

@@ -12,6 +12,23 @@ pub struct Prompt {
     state: Mutex<State>,
 }
 
+pub struct PromptResp {
+    pub text: String,
+    pub kind: PromptKind,
+}
+pub enum PromptKind {
+    Enter,
+    CtrlD,
+}
+impl PromptResp {
+    pub fn into_res(self) -> Result<String> {
+        match self.kind {
+            PromptKind::Enter => Ok(self.text),
+            PromptKind::CtrlD => Err(anyhow!("prompt cancelled by ^D")),
+        }
+    }
+}
+
 struct State {
     status: Option<String>,
     placeholder: Option<String>,
@@ -73,12 +90,12 @@ impl Prompt {
         self.state.lock().unwrap()
     }
 
-    pub fn prompt(&self) -> Result<String> {
-        let orig = termios::tcgetattr(io::stdin())?;
+    pub fn prompt(&self) -> PromptResp {
+        let orig = termios::tcgetattr(io::stdin()).unwrap();
 
         let mut cfg = orig.clone();
         termios::cfmakeraw(&mut cfg);
-        termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &cfg)?;
+        termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, &cfg).unwrap();
 
         print!("\x1b[?25h\x1b[6 q\x1b[?2004h");
         let _ = io::stdout().flush();
@@ -107,7 +124,7 @@ impl Prompt {
 }
 
 impl State {
-    fn handle_byte(&mut self, byte: u8, orig: &Termios) -> Option<Result<String>> {
+    fn handle_byte(&mut self, byte: u8, orig: &Termios) -> Option<PromptResp> {
         match byte {
             b'\x1b' => self.esc = Some("\x1b".to_string()),
             b'\x03' if !self.paste => {
@@ -120,7 +137,7 @@ impl State {
             }
             b'\x04' if !self.paste => {
                 self.finish(false, orig);
-                return Some(Err(anyhow!("prompt cancelled by ^D")));
+                return Some(PromptResp { text: self.full.clone(), kind: PromptKind::CtrlD });
             }
             b'\x0d' if !self.paste => {
                 if !self.allow_empty && self.full.trim().is_empty() {
@@ -128,7 +145,7 @@ impl State {
                 }
 
                 self.finish(true, orig);
-                return Some(Ok(self.full.clone()));
+                return Some(PromptResp { text: self.full.clone(), kind: PromptKind::Enter });
             }
             b'\x7f' if !self.paste => {
                 if self.cursor == 0 {
@@ -268,7 +285,7 @@ impl State {
         let cols = utils::size().0;
 
         let idx = self.cursor_idx();
-        let indent = render::wrap(&self.full[..idx], (Some(&self.prefixes.0), &self.prefixes.1, None));
+        let indent = render::wrap(&self.full[..idx], (Some(&self.prefixes.0), &self.prefixes.1));
 
         let rows = render::rows(&indent);
         let pos = ansi_width::ansi_width(indent.split("\n").last().unwrap()) % cols;
@@ -302,7 +319,7 @@ impl State {
         let indent = if hl.is_empty() {
             self.prefixes.0.to_string()
         } else {
-            render::wrap(&hl, (Some(&self.prefixes.0), &self.prefixes.1, None))
+            render::wrap(&hl, (Some(&self.prefixes.0), &self.prefixes.1))
         };
         let rows_full = render::rows(&indent);
 
@@ -340,7 +357,7 @@ impl State {
     }
 
     fn goto_end(&mut self) {
-        let old = render::rows(&render::wrap(&self.full, (Some(&self.prefixes.0), &self.prefixes.1, None)));
+        let old = render::rows(&render::wrap(&self.full, (Some(&self.prefixes.0), &self.prefixes.1)));
         let now = self.cursor_pos().1;
         let down = old - now;
 
@@ -358,10 +375,11 @@ impl State {
                 self.frame += &"\n".repeat(render::rows(s));
             }
         }
-        self.frame += "\x1b[?25l\x1b[?2004l\n";
-        self.flush();
 
         let _ = termios::tcsetattr(io::stdin(), termios::SetArg::TCSAFLUSH, orig);
+
+        self.frame += "\x1b[?25l\x1b[?2004l\n";
+        self.flush();
     }
 
     fn complete(&mut self, forward: bool) {

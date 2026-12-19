@@ -195,10 +195,8 @@ impl Agent {
             })
             .context("no message for naming")?;
 
-        let mini = self.provider.mini();
-
         let raw = sse::complete(
-            &mini,
+            &self.provider.mini(),
             SLUG_SYSTEM,
             &format!("<message>{msg}</message>"),
             32,

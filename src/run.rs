@@ -1,3 +1,4 @@
+use crate::prompt::{PromptKind, PromptResp};
 use crate::{agent, handler, render, tools, utils};
 use crate::agent::Agent;
 use crate::render::Renderer;
@@ -63,18 +64,20 @@ pub fn run(mut renderer: Renderer) -> Result<()> {
         );
         first = false;
 
-        match readline {
-            Ok(prompt) => {
-                if prompt.starts_with('#') {
+        let PromptResp { text, kind } = readline;
+
+        match kind {
+            PromptKind::Enter => {
+                if text.starts_with('#') {
                     continue;
                 }
 
-                let res = handler::handle(&prompt, &mut agent);
+                let res = handler::handle(&text, &mut agent);
                 if let Err(e) = res {
                     renderer.write_cross(&e.to_string());
                 }
             }
-            Err(_) => break,
+            PromptKind::CtrlD => break,
         }
     }
 
