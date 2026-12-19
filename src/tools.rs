@@ -282,21 +282,19 @@ fn read(args: HashMap<String, Value>) -> Result<Vec<Content>> {
     });
 
     if let Some((ty, mime)) = media {
-        if offset.is_some() || limit.is_some() {
-            bail!("offset or limit specified for binary file");
-        }
-
         let source = FileSource {
             kind: "base64".to_string(),
             media_type: mime.to_string(),
             data: BASE64_STANDARD.encode(content),
         };
 
-        Ok(vec![if ty == "image" {
-            Content::Image { source }
-        } else {
-            Content::Document { source }
-        }])
+        Ok(vec![
+            if ty == "image" {
+                Content::Image { source }
+            } else {
+                Content::Document { source }
+            }
+        ])
     } else {
         let offset = offset.unwrap_or(1) as usize;
         let limit = limit.unwrap_or(2000) as usize;
