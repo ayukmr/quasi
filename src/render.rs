@@ -525,8 +525,9 @@ impl Renderer {
             };
             out.push(add);
 
-            if out.iter().map(|s| s.lines().count()).sum::<usize>() > 500 {
-                out.push("\x1b[1m[cut off at 500 lines...]\x1b[0m".to_string());
+            let limit = 250;
+            if out.iter().map(|s| s.lines().count()).sum::<usize>() > limit {
+                out.push(format!("\x1b[1m[cut off at {limit} lines...]\x1b[0m"));
                 break;
             }
         }
