@@ -343,17 +343,17 @@ impl Agent {
                         }
 
                         if let Some(reason) = decision.deny_reason() {
-                            (utils::text(format!("error: tool denied by user for reason \"{reason}\"")), true)
+                            (sse::text(format!("error: tool denied by user for reason \"{reason}\"")), true)
                         } else {
                             self.renderer.set_status(Some(&format!("calling {}", tool.name)));
 
                             let resp = (tool.call)(input.clone());
                             let is_err = resp.is_err();
 
-                            (resp.unwrap_or_else(|e| utils::text(format!("error: {}", e))), is_err)
+                            (resp.unwrap_or_else(|e| sse::text(format!("error: {}", e))), is_err)
                         }
                     } else {
-                        (utils::text(format!("error: invalid tool \"{name}\"")), true)
+                        (sse::text(format!("error: invalid tool \"{name}\"")), true)
                     };
 
                     tool_res.push(

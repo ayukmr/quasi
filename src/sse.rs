@@ -102,6 +102,9 @@ pub enum Content {
     #[serde(other)]
     Unknown,
 }
+pub fn text(s: String) -> Vec<Content> {
+    vec![Content::Text { text: s, cache_control: None }]
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(untagged)]

@@ -1,6 +1,6 @@
 use std::env;
-use std::process::Command;
 use std::path::PathBuf;
+use std::process::Command;
 
 fn main() {
     let target = PathBuf::from(env::var_os("OUT_DIR").unwrap());

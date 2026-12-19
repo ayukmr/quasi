@@ -1,5 +1,3 @@
-use crate::sse::Content;
-
 use std::{env, io, mem};
 use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
@@ -99,8 +97,7 @@ pub fn size() -> (usize, usize) {
         ws_xpixel: 0,
         ws_ypixel: 0,
     };
-
-    let result = unsafe {
+    let res = unsafe {
         libc::ioctl(
             io::stdout().as_raw_fd(),
             libc::TIOCGWINSZ,
@@ -108,7 +105,7 @@ pub fn size() -> (usize, usize) {
         )
     };
 
-    if result == 0 && size.ws_col > 0 && size.ws_row > 0 {
+    if res == 0 && size.ws_col > 0 && size.ws_row > 0 {
         (size.ws_col as usize, size.ws_row as usize)
     } else {
         (80, 24)
@@ -127,8 +124,4 @@ pub fn check(cmd: &str) -> bool {
 
 pub fn flush_input() {
     let _ = termios::tcflush(io::stdin(), termios::FlushArg::TCIFLUSH);
-}
-
-pub fn text(s: String) -> Vec<Content> {
-    vec![Content::Text { text: s, cache_control: None }]
 }

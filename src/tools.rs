@@ -1,4 +1,4 @@
-use crate::{render, utils};
+use crate::{render, sse, utils};
 use crate::sse::{Content, FileSource, StrContent};
 use crate::render::Renderer;
 
@@ -216,7 +216,7 @@ pub fn tools(renderer: Renderer) -> Result<(Vec<Tool>, HashMap<String, ToolRende
 
                     let out = call.call(arg).map_err(lua_err)?;
                     match lua_c.from_value(out).map_err(lua_err)? {
-                        StrContent::Str(s) => Ok(utils::text(s)),
+                        StrContent::Str(s) => Ok(sse::text(s)),
                         StrContent::Content(c) => Ok(c),
                     }
                 });
@@ -315,7 +315,7 @@ fn read(args: HashMap<String, Value>) -> Result<Vec<Content>> {
         let out: Vec<&str> = all.into_iter().skip(offset.saturating_sub(1)).take(limit).collect();
         let end = offset + out.len() - 1;
 
-        Ok(utils::text(format!("{}\n[lines {offset}-{end} of {total}]", out.join("\n"))))
+        Ok(sse::text(format!("{}\n[lines {offset}-{end} of {total}]", out.join("\n"))))
     }
 }
 
@@ -339,7 +339,7 @@ fn write(args: HashMap<String, Value>) -> Result<Vec<Content>> {
     fs::create_dir_all(PathBuf::from(&path).parent().unwrap())?;
     fs::write(&path, content)?;
 
-    Ok(utils::text(format!("successfully wrote to {}", path.to_string_lossy())))
+    Ok(sse::text(format!("successfully wrote to {}", path.to_string_lossy())))
 }
 
 fn render_write(args: HashMap<String, Value>) -> Result<String> {
@@ -364,7 +364,7 @@ fn edit(args: HashMap<String, Value>) -> Result<Vec<Content>> {
     }
     fs::write(&path, replaced)?;
 
-    Ok(utils::text(format!("successfully replaced text in {}", path.to_string_lossy())))
+    Ok(sse::text(format!("successfully replaced text in {}", path.to_string_lossy())))
 }
 
 fn render_edit(args: HashMap<String, Value>) -> Result<String> {
@@ -435,7 +435,7 @@ fn bash_helper(output: Output) -> Vec<Content> {
         |c| format!("status code: {c}"),
     );
 
-    utils::text(format!("stdout: {stdout}\nstderr: {stderr}\n{code}"))
+    sse::text(format!("stdout: {stdout}\nstderr: {stderr}\n{code}"))
 }
 
 const SANDBOX: &str = r#"(version 1)
