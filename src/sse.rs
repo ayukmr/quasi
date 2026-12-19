@@ -295,9 +295,12 @@ fn handle_resp(resp: BodyReader<'static>, renderer: Renderer) -> Result<Response
                             .with_context(|| format!("failed to parse {}", json_buf.trim()))?;
                     }
 
-                    renderer.write_tool(name, input, true);
+                    let s = renderer.render_tool(name, input).0;
+                    renderer.write_full(&render::wrap_tool(&s));
+                    renderer.push_tool(s);
+                } else {
+                    renderer.push_block(&c);
                 }
-                renderer.push_block(&c);
                 content.push(c);
             }
 
@@ -377,7 +380,10 @@ fn handle_resp(resp: BodyReader<'static>, renderer: Renderer) -> Result<Response
                             let input = serde_json::from_str(&partial_json_fixer::fix_json(&json_buf))
                                 .with_context(|| format!("failed to parse {}", json_buf.trim()))?;
 
-                            renderer.write_tool(name, &input, false);
+                            let (s, fb) = renderer.render_tool(name, &input);
+                            if !fb {
+                                renderer.write_full(&render::wrap_tool(&s));
+                            }
                         }
                     }
                     _ => {}

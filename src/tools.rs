@@ -406,8 +406,6 @@ fn format_diff(prefix: &str, suffix: &str, mid: &str, min_indent: usize, bg: &st
     let segments: Vec<&str> = mid.split('\n').collect();
     let last = segments.len().saturating_sub(1);
 
-    let cols = utils::size().0 - 1;
-
     segments
         .into_iter()
         .enumerate()
@@ -421,8 +419,9 @@ fn format_diff(prefix: &str, suffix: &str, mid: &str, min_indent: usize, bg: &st
             if i == last {
                 s += suffix;
             }
+            s += "\x1b[K\x1b[0m\x1b[999C\x1b[K";
 
-            format!("{s}{}", " ".repeat(cols - ansi_width::ansi_width(&s) - 2))
+            s
         })
         .collect::<Vec<_>>()
         .join("\n")

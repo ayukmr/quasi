@@ -194,6 +194,10 @@ pub fn thinking(full: &str) -> String {
     shown.join("\n").to_string()
 }
 
+pub fn wrap_tool(s: &str) -> String {
+    wrap(s, (Some("◼ "), "│ ", Some("└ ")))
+}
+
 fn check(s: &str) -> String {
     wrap(s, (Some("\x1b[32m󰄬\x1b[0m "), "  ", None))
 }
@@ -218,7 +222,8 @@ enum Block {
     Decision { tool: String, input: String },
     Text { text: String },
     Thinking { thinking: String },
-    Tool { name: String, input: HashMap<String, Value> },
+    Tool { rendered: String },
+    LazyTool { name: String, input: HashMap<String, Value> },
 }
 struct State {
     status: Option<String>,
@@ -333,34 +338,27 @@ impl Renderer {
         self.state().transcript.push(Block::Message { status: false, text: s.to_string() });
     }
 
-    pub fn write_tool(&self, name: &str, input: &HashMap<String, Value>, allow_fb: bool) {
-        let disp = self.state().tools.get(name).and_then(|r| r(input.clone()).ok());
-        let (out, fb) = self.tool(name, input, disp);
-
-        if allow_fb || !fb {
-            self.write_full(&out);
-        }
+    pub fn render_tool(&self, name: &str, input: &HashMap<String, Value>) -> (String, bool) {
+        let s = self.state().tools.get(name).and_then(|r| r(input.clone()).ok());
+        self.tool(name, input, s)
     }
 
-    fn tool(&self, name: &str, input: &HashMap<String, Value>, disp: Option<String>) -> (String, bool) {
-        let (s, fb) = disp
-            .map_or_else(
-                || {
-                    let mut args: Vec<(&String, &Value)> = input.iter().collect();
-                    args.sort_unstable_by_key(|(k, _)| *k);
+    fn tool(&self, name: &str, input: &HashMap<String, Value>, s: Option<String>) -> (String, bool) {
+        s.map_or_else(
+            || {
+                let mut args: Vec<(&String, &Value)> = input.iter().collect();
+                args.sort_unstable_by_key(|(k, _)| *k);
 
-                    let joined = args
-                        .into_iter()
-                        .map(|(k, v)| format!("{k}: \x1b[36m{v}\x1b[0m"))
-                        .collect::<Vec<_>>()
-                        .join(", ");
+                let joined = args
+                    .into_iter()
+                    .map(|(k, v)| format!("{k}: \x1b[36m{v}\x1b[0m"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
 
-                    (format!("\x1b[1m{name}\x1b[0m({})", joined), true)
-                },
-                |d| (d, false),
-            );
-
-        (wrap(&s, (Some("◼ "), "│ ", Some("└ "))), fb)
+                (format!("\x1b[1m{name}\x1b[0m({})", joined), true)
+            },
+            |d| (d, false),
+        )
     }
 
     pub fn flush(&self) {
@@ -488,21 +486,25 @@ impl Renderer {
         let blk = match c {
             Content::Text { text, .. } => Block::Text { text: text.clone() },
             Content::Thinking { thinking, .. } => Block::Thinking { thinking: thinking.clone() },
-            Content::ToolUse { name, input, .. } => Block::Tool { name: name.clone(), input: input.clone() },
+            Content::ToolUse { name, input, .. } => Block::LazyTool { name: name.clone(), input: input.clone() },
             _ => return,
         };
         self.state().transcript.push(blk);
     }
 
+    pub fn push_tool(&self, rendered: String) {
+        self.state().transcript.push(Block::Tool { rendered });
+    }
+
     pub fn render_transcript(&self) -> String {
         let mut out = Vec::new();
-        let state = self.state();
+        let state = &mut *self.state();
 
         if state.transcript.is_empty() {
             return String::new();
         }
 
-        for block in state.transcript.iter().rev() {
+        for block in state.transcript.iter_mut().rev() {
             let add = match block {
                 Block::Prompt { prompt: p } => {
                     let hl = handler::highlight(p);
@@ -525,9 +527,17 @@ impl Renderer {
                 Block::Thinking { thinking: t, .. } => {
                     thinking(t)
                 }
-                Block::Tool { name, input, .. } => {
-                    let disp = state.tools.get(name).and_then(|r| r(input.clone()).ok());
-                    self.tool(name, input, disp).0
+                Block::Tool { rendered } => {
+                    wrap_tool(rendered)
+                }
+                Block::LazyTool { name, input } => {
+                    let s = state.tools.get(name).and_then(|r| r(input.clone()).ok());
+
+                    let rendered = self.tool(name, input, s).0;
+                    let wrapped = wrap_tool(&rendered);
+                    *block = Block::Tool { rendered };
+
+                    wrapped
                 }
             };
             out.push(add);
