@@ -23,21 +23,21 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
     let cmd = split[0];
     let rest = split.get(1).filter(|s| !s.trim().is_empty());
 
-    let no_arg = |cmd| -> Result<()> {
+    let no_arg = || -> Result<()> {
         agent.renderer.write_line("");
         if rest.is_some() {
             bail!("{cmd} takes no arguments");
         }
         Ok(())
     };
-    let req_arg = |cmd| -> Result<&&str> {
+    let req_arg = || -> Result<&&str> {
         agent.renderer.write_line("");
         rest.context(format!("{cmd} requires an argument"))
     };
 
     match cmd {
         "/model" => {
-            let model = req_arg("/model")?;
+            let model = req_arg()?;
 
             let full = agent.provider
                 .models()
@@ -50,7 +50,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.renderer.write_check(&format!("model set to {full}"));
         }
         "/think" => {
-            let effort = req_arg("/think")?;
+            let effort = req_arg()?;
 
             if EFFORTS.contains(effort) {
                 agent.thinking = effort.to_string();
@@ -60,7 +60,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             }
         }
         "/provider" => {
-            let prov = req_arg("/provider")?;
+            let prov = req_arg()?;
 
             let p = Prov::from_str(prov, agent.renderer.clone()).map_err(process_err("swapping"))?;
             agent.swap_provider(p);
@@ -77,7 +77,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.renderer.write_check(&format!("saved to {save}"));
         }
         "/incognito" => {
-            no_arg("/incognito")?;
+            no_arg()?;
 
             agent.incognito = !agent.incognito;
             if agent.incognito {
@@ -87,7 +87,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             }
         }
         "/yolo" => {
-            no_arg("/yolo")?;
+            no_arg()?;
 
             agent.yolo = !agent.yolo;
             if agent.yolo {
@@ -97,7 +97,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             }
         }
         "/fast" => {
-            no_arg("/fast")?;
+            no_arg()?;
 
             if agent.provider.set_fast(!agent.provider.fast()).map_err(process_err("setting"))? {
                 agent.renderer.write_check("fast mode enabled");
@@ -106,7 +106,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             }
         }
         "/zdr" => {
-            no_arg("/zdr")?;
+            no_arg()?;
 
             if agent.provider.set_zdr(!agent.provider.zdr()).map_err(process_err("setting"))? {
                 agent.renderer.write_check("zdr enabled");
@@ -115,7 +115,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             }
         }
         "/default" => {
-            no_arg("/default")?;
+            no_arg()?;
 
             agent.config.defaults.insert(
                 agent.provider.name().to_string(),
@@ -126,25 +126,25 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.renderer.write_check(&format!("set default to {}", agent.model));
         }
         "/reload" => {
-            no_arg("/reload")?;
+            no_arg()?;
 
             agent.reload().map_err(process_err("reloading"))?;
             agent.renderer.write_check("reloaded tools");
         }
         "/erase" => {
-            no_arg("/erase")?;
+            no_arg()?;
 
             agent.erase().map_err(process_err("erasing"))?;
             agent.renderer.write_check("erased save");
         }
         "/recache" => {
-            no_arg("/recache")?;
+            no_arg()?;
 
             agent.provider.recache().map_err(process_err("refreshing"))?;
             agent.renderer.write_check("refreshed cache");
         }
         "/reauth" => {
-            no_arg("/reauth")?;
+            no_arg()?;
 
             let p = agent.provider.setup(agent.renderer.clone()).map_err(process_err("reauthing"))?;
             agent.provider = p;
