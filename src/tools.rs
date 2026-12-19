@@ -355,11 +355,15 @@ fn edit(args: HashMap<String, Value>) -> Result<Vec<Content>> {
     let new = str_arg(&args, "new_text")?;
 
     let content = fs::read_to_string(&path)?;
-    let replaced = content.replacen(&old, &new, 1);
+    let matches = content.matches(&old).take(2).count();
 
-    if content == replaced {
+    if matches == 0 {
         bail!("old_text: text does not exist in file");
+    } else if matches > 1 {
+        bail!("old_text: text occurs more than once in file");
     }
+
+    let replaced = content.replacen(&old, &new, 1);
     fs::write(&path, replaced)?;
 
     Ok(sse::text(format!("successfully replaced text in {}", path.to_string_lossy())))
