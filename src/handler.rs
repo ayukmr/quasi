@@ -50,7 +50,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.renderer.write_check(&format!("model set to {full}"));
         }
         "/think" => {
-            let effort = req_arg("/provider")?;
+            let effort = req_arg("/think")?;
 
             if EFFORTS.contains(effort) {
                 agent.thinking = effort.to_string();
@@ -138,7 +138,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.renderer.write_check("erased save");
         }
         "/recache" => {
-            no_arg("/erase")?;
+            no_arg("/recache")?;
 
             agent.provider.recache().map_err(process_err("refreshing"))?;
             agent.renderer.write_check("refreshed cache");
