@@ -96,35 +96,17 @@ impl Prov {
     pub fn default(&self) -> String { delegate!(self, default) }
     pub fn mini(&self) -> String { delegate!(self, mini) }
 
-    pub fn setup(&mut self, renderer: Renderer) -> Result<Self> {
-        delegate_static_wrap!(self, setup, renderer)
-    }
-    pub fn ensure(&mut self, renderer: Renderer) -> Result<()> {
-        delegate!(self, ensure, renderer)
-    }
+    pub fn setup(&mut self, renderer: Renderer) -> Result<Self> { delegate_static_wrap!(self, setup, renderer) }
+    pub fn ensure(&mut self, renderer: Renderer) -> Result<()> { delegate!(self, ensure, renderer) }
 
-    pub fn fast(&self) -> bool {
-        delegate!(self, fast)
-    }
-    pub fn set_fast(&mut self, on: bool) -> Result<bool> {
-        delegate!(self, set_fast, on)
-    }
-    pub fn zdr(&self) -> bool {
-        delegate!(self, zdr)
-    }
-    pub fn set_zdr(&mut self, on: bool) -> Result<bool> {
-        delegate!(self, set_zdr, on)
-    }
+    pub fn fast(&self) -> bool { delegate!(self, fast) }
+    pub fn set_fast(&mut self, on: bool) -> Result<bool> { delegate!(self, set_fast, on) }
+    pub fn zdr(&self) -> bool { delegate!(self, zdr) }
+    pub fn set_zdr(&mut self, on: bool) -> Result<bool> { delegate!(self, set_zdr, on) }
 
-    pub fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> {
-        delegate!(self, add_headers, req)
-    }
-    pub fn add_fields(&self, body: &mut Value) {
-        delegate!(self, add_fields, body)
-    }
-    pub fn recache(&mut self) -> Result<()> {
-        delegate!(self, recache)
-    }
+    pub fn add_headers(&self, req: RequestBuilder<WithBody>) -> RequestBuilder<WithBody> { delegate!(self, add_headers, req) }
+    pub fn add_fields(&self, body: &mut Value) { delegate!(self, add_fields, body) }
+    pub fn recache(&mut self) -> Result<()> { delegate!(self, recache) }
 
     pub const CMDS: &[&str] = &[
         "/model",
