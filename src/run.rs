@@ -1,5 +1,5 @@
-use crate::prompt::{PromptKind, PromptResp};
 use crate::{agent, handler, render, tools, utils};
+use crate::prompt::{PromptKind, PromptResp};
 use crate::agent::Agent;
 use crate::render::Renderer;
 
@@ -10,10 +10,7 @@ use std::sync::atomic::Ordering;
 use anyhow::{Context, Result, bail};
 
 pub fn run(mut renderer: Renderer) -> Result<()> {
-    ctrlc::set_handler(|| {
-        agent::INTERRUPTED.store(true, Ordering::SeqCst);
-        utils::abort_http();
-    })?;
+    agent::install_sigint()?;
     render::install_winch()?;
 
     let (tools, renders) = tools::tools(renderer.clone())?;

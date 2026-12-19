@@ -19,7 +19,7 @@ use serde_json::Value;
 
 static RESIZED: AtomicBool = AtomicBool::new(false);
 
-extern "C" fn on_winch(_: c_int) {
+extern "C" fn on_winch(_sig: c_int) {
     RESIZED.store(true, Ordering::SeqCst);
 }
 

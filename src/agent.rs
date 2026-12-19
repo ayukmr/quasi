@@ -6,13 +6,25 @@ use crate::sse::{Body, Content, Message, StrContent, OutputConfig, Role, StopRea
 use crate::tools::Tool;
 
 use std::{env, fs};
+use std::ffi::c_int;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result};
+use nix::sys::signal::{self, SaFlags, SigAction, SigHandler, SigSet, Signal};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_sigint(_sig: c_int) {
+    INTERRUPTED.store(true, Ordering::SeqCst);
+}
+
+pub fn install_sigint() -> Result<()> {
+    let action = SigAction::new(SigHandler::Handler(on_sigint), SaFlags::SA_RESTART, SigSet::empty());
+    unsafe { signal::sigaction(Signal::SIGINT, &action) }?;
+    Ok(())
+}
 
 const SYSTEM: &str = "You are quasi (`qsi`), an expert coding assistant.
 
