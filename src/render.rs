@@ -134,7 +134,7 @@ pub fn wrap(s: &str, prefixes: (Option<&str>, &str)) -> String {
             let reset = last.find("\x1b[0m").map_or(0, |i| i + 1);
 
             let e = esc.find_iter(&last[reset..]).map(|m| m.as_str()).collect::<Vec<_>>().join("");
-            cur = format!("{cont}{e}");
+            cur = format!("\x1b[0m{cont}{e}");
         }
 
         if ch == &&'\n' || fits {
