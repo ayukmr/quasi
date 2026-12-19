@@ -131,7 +131,7 @@ pub fn wrap(s: &str, prefixes: (Option<&str>, &str)) -> String {
             out.push(cur);
 
             let last = out.last().unwrap();
-            let reset = last.find("\x1b[0m").map_or(0, |i| i + 1);
+            let reset = last.rfind("\x1b[0m").map_or(0, |i| i + 4);
 
             let e = esc.find_iter(&last[reset..]).map(|m| m.as_str()).collect::<Vec<_>>().join("");
             cur = format!("\x1b[0m{cont}{e}");
@@ -154,15 +154,17 @@ pub fn rows(s: &str) -> usize {
 }
 
 pub fn thinking(full: &str) -> String {
-    let wrapped = wrap(full, (None, ""));
+    let wrapped = wrap(&format!("\x1b[2;3m{full}\x1b[0m"), (None, ""));
     let lines: Vec<&str> = wrapped.split("\n").collect();
 
-    let mut shown = lines[lines.len().saturating_sub(utils::size().1 / 3)..]
+    let n = utils::size().1 / 3;
+    let hidden = lines.len().saturating_sub(n);
+
+    let mut shown = lines[hidden..]
         .iter()
-        .map(|l| if l.trim().is_empty() { String::new() } else { format!("\x1b[2;3m{l}\x1b[0m") })
+        .map(|s| s.to_string())
         .collect::<Vec<_>>();
 
-    let hidden = lines.len() - shown.len();
     if hidden > 0 {
         shown.insert(0, format!(
             "\x1b[1;2m󱥸 {} more line{}...\x1b[0m",
