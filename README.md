@@ -16,10 +16,10 @@ Once set up with a provider, send a prompt...
 * `/think <level>` - Set the thinking effort for the current model.
 * `/provider <name>` - Switch between providers in the current session.
 * `/save [name]` - Save the current session, optionally with a name.
-* `/incognito` - Toggle automatic session saving.
-* `/yolo` - Skip confirmation prompts for dangerous tools.
-* `/fast` - Optimize for tokens/sec on certain providers.
-* `/zdr` - Force zero data retention on certain providers.
+* `/incognito` - Toggle disabling automatic session saving.
+* `/yolo` - Toggle skipping confirmation prompts for dangerous tools.
+* `/fast` - Toggle optimizing for tokens/sec on certain providers.
+* `/zdr` - Toggle forced zero data retention on certain providers.
 * `/reload` - Reload custom Lua tools.
 * `/default` - Set current model as the provider default.
 * `/erase` - Erase the save file for the current session.
@@ -89,6 +89,13 @@ function render(args)
     local suffix = alt and '*' or ''
     return 'greeted ' .. user .. suffix .. ' (' .. amount .. '×)'
 end
+```
+
+The `call` function needs to either return a string (as a single text block) or an array of content blocks:
+```lua
+{ type = 'text', text = '<text>' }
+{ type = 'image', source = { type = 'base64', media_type = '<mime>', data = '<base64 data>' } }
+{ type = 'document', source = { type = 'base64', media_type = '<mime>', data = '<base64 data>' } }
 ```
 
 The `render` function will continually be called as the tool arguments stream in, so it should not have side effects.
