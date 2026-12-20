@@ -2,6 +2,7 @@ use crate::{agent, utils};
 use crate::agent::Agent;
 use crate::provider::Prov;
 
+use std::sync::LazyLock;
 use std::{env, fs};
 use std::sync::atomic::Ordering;
 use std::path::{Path, PathBuf};
@@ -73,7 +74,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
         }
         "/save" => {
             agent.renderer.write_line("");
-            let save = agent.save().map_err(process_err("saving"))?;
+            let save = agent.save(None).map_err(process_err("saving"))?;
             agent.renderer.write_check(&format!("saved to {save}"));
         }
         "/incognito" => {
@@ -154,7 +155,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.prompt(prompt)?;
 
             if !agent.incognito && (agent.save.is_some() || !agent::INTERRUPTED.load(Ordering::SeqCst)) {
-                agent.save()?;
+                agent.save(None)?;
             }
         }
     }
@@ -162,12 +163,11 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
     Ok(())
 }
 
+static BREAK_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^\w\-_.@~/]").unwrap());
+
 pub fn complete(line: &str, pos: usize, cmds: &[(&str, Option<Vec<&str>>)]) -> Option<(usize, Vec<String>)> {
     let up_to = &line[..pos];
-
-    let brk = Regex::new(r"[^\w\-_.@~/]").unwrap();
-    let start = brk.find_iter(up_to).last().map_or(0, |m| m.end());
-
+    let start = BREAK_REGEX.find_iter(up_to).last().map_or(0, |m| m.end());
     let cur = &line[start..pos];
 
     if line[start..].starts_with('@') {
@@ -186,7 +186,7 @@ pub fn complete(line: &str, pos: usize, cmds: &[(&str, Option<Vec<&str>>)]) -> O
             )
         };
 
-        let mut dir = utils::expand_tilde_path(&base);
+        let mut dir = utils::expand_tilde(&base.to_string_lossy());
         if dir.is_relative() {
             let cwd = env::current_dir().ok()?;
             dir = Path::join(cwd.as_path(), dir);
@@ -230,12 +230,14 @@ pub fn complete(line: &str, pos: usize, cmds: &[(&str, Option<Vec<&str>>)]) -> O
     Some((start, matches))
 }
 
-pub fn highlight(full: &str) -> String {
-    let cmds_or = Prov::CMDS.join("|");
+static COMMENT_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)^#.*").unwrap());
+static PATH_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(^|[^\w@/])(@[\w\-_.@~/]+)").unwrap());
+static COMMANDS_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"^({})", Prov::CMDS.join("|"))).unwrap());
 
+pub fn highlight(full: &str) -> String {
     let mut hl = full.to_string();
-    hl = Regex::new(r"(?s)^#.*").unwrap().replace_all(&hl, "\x1b[2;3m$0\x1b[22m").to_string();
-    hl = Regex::new(r"(^|[^\w@/])(@[\w\-_.@~/]+)").unwrap().replace_all(&hl, "$1\x1b[36m$2\x1b[39m").to_string();
-    hl = Regex::new(&format!(r"^({cmds_or})")).unwrap().replace_all(&hl, "\x1b[33m$0\x1b[39m").to_string();
+    hl = COMMENT_REGEX.replace_all(&hl, "\x1b[2;3m$0\x1b[22m").to_string();
+    hl = PATH_REGEX.replace_all(&hl, "$1\x1b[36m$2\x1b[39m").to_string();
+    hl = COMMANDS_REGEX.replace_all(&hl, "\x1b[33m$0\x1b[39m").to_string();
     hl
 }

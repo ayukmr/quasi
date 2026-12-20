@@ -102,24 +102,34 @@ fn prompt_line(agent: &Agent) -> String {
     }
     let status = icons.join(" ");
 
+    let model = agent.provider.models()
+        .into_iter()
+        .find(|(_, f)| f == &agent.model)
+        .map(|(s, _)| s)
+        .unwrap_or(agent.model.clone());
+
+    let cache_creation = if agent.usage.cache_creation_input_tokens > 0 {
+        format!("/\x1b[2m↟\x1b[0m{}", render::tokens(agent.usage.cache_creation_input_tokens))
+    } else {
+        String::new()
+    };
+
+    let cache_read = if agent.usage.cache_read_input_tokens > 0 {
+        format!("/\x1b[2m⟳\x1b[0m{}", render::tokens(agent.usage.cache_read_input_tokens))
+    } else {
+        String::new()
+    };
+
     format!(
         "{}{}{} \x1b[1m{}\x1b[0m \x1b[2m({})\x1b[0m · \x1b[2m↑\x1b[0m{}{}{} \x1b[2m↓\x1b[0m{}",
         if status.is_empty() { String::new() } else { format!("{status} · ") },
         agent.save.as_ref().map_or(String::new(), |n| format!("{n} · ")),
         agent.provider.symbol(),
-        agent.provider.models().into_iter().find(|(_, f)| f == &agent.model).unwrap().0,
+        model,
         agent.thinking,
         render::tokens(agent.usage.input_tokens),
-        if agent.usage.cache_creation_input_tokens > 0 {
-            format!("/\x1b[2m↟\x1b[0m{}", render::tokens(agent.usage.cache_creation_input_tokens))
-        } else {
-            String::new()
-        },
-        if agent.usage.cache_read_input_tokens > 0 {
-            format!("/\x1b[2m⟳\x1b[0m{}", render::tokens(agent.usage.cache_read_input_tokens))
-        } else {
-            String::new()
-        },
+        cache_creation,
+        cache_read,
         render::tokens(agent.usage.output_tokens),
     )
 }

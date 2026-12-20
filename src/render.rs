@@ -7,7 +7,7 @@ use std::env;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::io::{self, Write};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
@@ -29,7 +29,7 @@ pub fn install_winch() -> Result<()> {
     Ok(())
 }
 
-static STYLE: OnceLock<String> = OnceLock::new();
+static STYLE: LazyLock<String> = LazyLock::new(|| env::var("QUASI_STYLE").unwrap_or("dark".to_string()));
 
 unsafe extern "C" {
     fn glamour_render(md: *const c_char, style: *const c_char, width: c_int) -> *mut c_char;
@@ -42,8 +42,7 @@ pub fn glamour(text: &str) -> String {
 
 pub fn glamour_internal(text: &str) -> Result<String> {
     let md = CString::new(text)?;
-    let stl = STYLE.get_or_init(|| env::var("QUASI_STYLE").unwrap_or("dark".to_string())).clone();
-    let style = CString::new(stl)?;
+    let style = CString::new(STYLE.clone())?;
     let cols = utils::size().0;
 
     unsafe {
@@ -108,6 +107,8 @@ pub fn prompt(s: &str) -> String {
     wrap(s, (None, "\x1b[35m┃\x1b[0m "))
 }
 
+static ESC_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\x1b\[[0-9;]*m").unwrap());
+
 pub fn wrap(s: &str, prefixes: (Option<&str>, &str)) -> String {
     let cont = prefixes.1;
     let start = prefixes.0.unwrap_or(cont);
@@ -118,8 +119,6 @@ pub fn wrap(s: &str, prefixes: (Option<&str>, &str)) -> String {
 
     let cols = utils::size().0 - 1;
     let mut cur = start.to_string();
-
-    let esc = Regex::new(r"\x1b\[[0-9;]*m").unwrap();
 
     while let Some(ch) = iter.peek() {
         let new = format!("{cur}{ch}");
@@ -133,7 +132,7 @@ pub fn wrap(s: &str, prefixes: (Option<&str>, &str)) -> String {
             let last = out.last().unwrap();
             let reset = last.rfind("\x1b[0m").map_or(0, |i| i + 4);
 
-            let e = esc.find_iter(&last[reset..]).map(|m| m.as_str()).collect::<Vec<_>>().join("");
+            let e = ESC_REGEX.find_iter(&last[reset..]).map(|m| m.as_str()).collect::<Vec<_>>().join("");
             cur = format!("\x1b[0m{cont}{e}");
         }
 
@@ -484,6 +483,7 @@ impl Renderer {
             return String::new();
         }
 
+        let mut lines = 0;
         let mut it = state.transcript.iter_mut().rev().peekable();
 
         while let Some(block) = it.next() {
@@ -523,10 +523,12 @@ impl Renderer {
                     format!("{margin}{wrapped}")
                 }
             };
+
+            lines += add.lines().count();
             out.push(add);
 
             let limit = 250;
-            if out.iter().map(|s| s.lines().count()).sum::<usize>() > limit {
+            if lines > limit {
                 out.push(format!("\x1b[1m[cut off at {limit} lines...]\x1b[0m"));
                 break;
             }

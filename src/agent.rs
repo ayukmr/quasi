@@ -18,10 +18,11 @@ pub static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn on_sigint(_sig: c_int) {
     INTERRUPTED.store(true, Ordering::SeqCst);
+    utils::abort_http();
 }
 
 pub fn install_sigint() -> Result<()> {
-    let action = SigAction::new(SigHandler::Handler(on_sigint), SaFlags::SA_RESTART, SigSet::empty());
+    let action = SigAction::new(SigHandler::Handler(on_sigint), SaFlags::empty(), SigSet::empty());
     unsafe { signal::sigaction(Signal::SIGINT, &action) }?;
     Ok(())
 }
@@ -92,7 +93,7 @@ impl Agent {
     }
 
     pub fn load(name: &str, renderer: Renderer, tools: Vec<Tool>) -> Result<Self> {
-        let file = utils::state_dir().join(format!("{name}.json"));
+        let file = utils::session_file(name)?;
         let json = fs::read_to_string(file).context(format!("save \"{name}\" was not found"))?;
         let save: AgentSave = serde_json::from_str(&json)?;
 
@@ -133,7 +134,7 @@ impl Agent {
         })
     }
 
-    pub fn save(&mut self) -> Result<String> {
+    pub fn save(&mut self, name: Option<String>) -> Result<String> {
         let save = AgentSave {
             model: self.model.clone(),
             thinking: self.thinking.clone(),
@@ -142,49 +143,46 @@ impl Agent {
             provider: self.provider.name().to_string(),
         };
 
-        let name = self.save
-            .clone()
+        let name = name
+            .or(self.save.clone())
             .unwrap_or_else(|| {
                 self.renderer.set_status(Some("naming session"));
-                let slug = self.get_slug().unwrap_or_else(|_| {
-                    format!("{:04x}-{:04x}", rand::random::<u16>(), rand::random::<u16>())
-                });
-
+                let slug = self.get_slug()
+                    .ok()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| {
+                        format!("{:04x}-{:04x}", rand::random::<u16>(), rand::random::<u16>())
+                    });
                 self.renderer.set_status(None);
+
                 slug
             });
-        self.save = Some(name.clone());
 
         let json = serde_json::to_string_pretty(&save)?;
 
-        let file = format!("{}.json", name);
         let dir = utils::state_dir();
         fs::create_dir_all(&dir)?;
-        fs::write(dir.join(file), json)?;
+        fs::write(utils::session_file(&name)?, json)?;
+
+        self.save = Some(name.clone());
 
         Ok(name)
     }
 
     pub fn update_save(&mut self, name: &str) -> Result<()> {
-        if let Some(ref old) = self.save {
-            let dir = utils::state_dir();
-            let file = format!("{old}.json");
-            let _ = fs::remove_file(dir.join(file));
-        }
+        let old = self.save.clone();
+        self.save(Some(name.to_string()))?;
 
-        self.save = Some(name.to_string());
-        self.save()?;
+        if let Some(ref save) = old {
+            let _ = fs::remove_file(utils::session_file(save)?);
+        }
 
         Ok(())
     }
 
     pub fn erase(&mut self) -> Result<()> {
         let old = self.save.as_ref().context("no save exists")?;
-
-        let dir = utils::state_dir();
-        let file = format!("{old}.json");
-        fs::remove_file(dir.join(file))?;
-
+        fs::remove_file(utils::session_file(old)?)?;
         self.save = None;
 
         Ok(())

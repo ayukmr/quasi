@@ -3,8 +3,9 @@ use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{LazyLock, Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex};
 
+use anyhow::{Result, bail};
 use nix::libc;
 use nix::pty::Winsize;
 use nix::sys::termios::{self, LocalFlags};
@@ -28,10 +29,8 @@ pub fn abort_http() {
     old.shutdown();
 }
 
-static HOME: OnceLock<PathBuf> = OnceLock::new();
-
 pub fn home() -> PathBuf {
-    HOME.get_or_init(|| PathBuf::from(env::var_os("HOME").unwrap())).clone()
+    env::home_dir().unwrap()
 }
 
 pub fn config_dir() -> PathBuf {
@@ -54,18 +53,20 @@ pub fn tools_dir() -> PathBuf {
     config_dir().join("tools")
 }
 
-pub fn expand_tilde_path(p: &Path) -> PathBuf {
-    let home = home();
-
-    if let Ok(rest) = p.strip_prefix("~") {
-        home.join(rest)
-    } else {
-        PathBuf::from(p)
+pub fn session_file(name: &str) -> Result<PathBuf> {
+    let safe = !name.is_empty()
+        && name.len() <= 100
+        && !name.starts_with('.')
+        && !name.contains(['/', '\\', '\0']);
+    if !safe {
+        bail!("invalid session name \"{name}\"");
     }
+
+    Ok(state_dir().join(format!("{name}.json")))
 }
 
 pub fn expand_tilde(p: &str) -> PathBuf {
-    expand_tilde_path(&PathBuf::from(p))
+    PathBuf::from(shellexpand::tilde(p).to_string())
 }
 
 pub fn compact_tilde(p: &Path) -> String {

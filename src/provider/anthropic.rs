@@ -150,6 +150,7 @@ impl Anthropic {
                 }
                 if let Ok(r) = server.recv_timeout(Duration::from_secs(1)) {
                     req = r;
+                    break;
                 }
             }
             let req = req.context("timed out waiting for callback")?;

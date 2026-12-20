@@ -17,6 +17,7 @@ regex = "1.13.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 sha2 = { version = "0.11.1", default-features = false }
+shellexpand = "3.1.2"
 tiny_http = "0.12.0"
 unicode-segmentation = "1.13.3"
 ureq = "3.6.0"

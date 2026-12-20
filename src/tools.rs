@@ -300,14 +300,18 @@ fn read(args: HashMap<String, Value>) -> Result<Vec<Content>> {
         let limit = limit.unwrap_or(2000) as usize;
         let content = String::from_utf8_lossy(&content);
 
+        if offset == 0 {
+            bail!("offset: 0 is invalid, use 1 for start")
+        }
+
         let all: Vec<&str> = content.lines().collect();
         let total = all.len();
 
         if total == 0 {
-            bail!("file is empty");
+            bail!("path: file is empty");
         }
         if offset > total {
-            bail!("offset {offset} is past total lines {total}");
+            bail!("offset: {offset} is past total lines {total}");
         }
 
         let out: Vec<&str> = all.into_iter().skip(offset.saturating_sub(1)).take(limit).collect();
