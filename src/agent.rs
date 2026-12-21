@@ -108,7 +108,7 @@ impl Agent {
                 }
             }
         }
-        print!("{}", renderer.render_transcript());
+        print!("\n{}", renderer.render_transcript());
 
         let provider = Prov::from_str(&save.provider, renderer.clone())?;
         let config = Config::get();

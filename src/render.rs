@@ -54,14 +54,7 @@ pub fn glamour_internal(text: &str) -> Result<String> {
         let out = CStr::from_ptr(ptr).to_string_lossy().into_owned();
         glamour_free(ptr);
 
-        let fmt = out.lines()
-            .map(|l| l.strip_prefix("  ").unwrap_or(l))
-            .collect::<Vec<_>>()
-            .join("\n")
-            .trim()
-            .to_string();
-
-        Ok(fmt)
+        Ok(out.trim_end().to_string())
     }
 }
 
@@ -153,7 +146,7 @@ pub fn rows(s: &str) -> usize {
 }
 
 pub fn thinking(full: &str) -> String {
-    let wrapped = wrap(&format!("\x1b[2;3m{full}\x1b[0m"), (None, ""));
+    let wrapped = wrap(&format!("\x1b[2;3m{full}\x1b[0m"), (None, "  "));
     let lines: Vec<&str> = wrapped.split("\n").collect();
 
     let n = utils::size().1 / 3;
@@ -166,7 +159,7 @@ pub fn thinking(full: &str) -> String {
 
     if hidden > 0 {
         shown.insert(0, format!(
-            "\x1b[1;2m󱥸 {} more line{}...\x1b[0m",
+            "  \x1b[1;2m{} more line{}...\x1b[0m",
             hidden,
             if hidden == 1 { "" } else { "s" },
         ));
@@ -287,9 +280,8 @@ impl Renderer {
         let line_start = full[..start].rfind("\n").map_or(0, |n| n + 1);
         let tail = &full[line_start..];
 
-        let up = rows(&state.last[line_start..]);
-
         if !state.fresh {
+            let up = rows(&state.last[line_start..]);
             state.queue += &format!("\x1b[{up}A");
         }
         state.queue += "\r\x1b[J";
@@ -300,7 +292,7 @@ impl Renderer {
     }
 
     pub fn write_line(&self, s: &str) {
-        self.state().queue += &format!("{s}\n");
+        self.state().queue += &format!("\r\x1b[2K{s}\n");
     }
 
     pub fn write_check(&self, s: &str) {
