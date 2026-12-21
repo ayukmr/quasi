@@ -70,13 +70,13 @@ impl Provider for Anthropic {
     fn models(&self) -> Vec<(String, String)> {
         vec![
             ("haiku-5-5".to_string(), "claude-haiku-5-5".to_string()),
-            ("sonnet-5-5".to_string(), "claude-sonnet-5-5".to_string()),
-            ("opus-5-5".to_string(), "claude-opus-5-5".to_string()),
+            ("sonnet-5-6".to_string(), "claude-sonnet-5-6".to_string()),
+            ("opus-5-6".to_string(), "claude-opus-5-6".to_string()),
             ("fable-5-2".to_string(), "claude-fable-5-2".to_string()),
         ]
     }
     fn default(&self) -> String {
-        "claude-sonnet-5-5".to_string()
+        "claude-sonnet-5-6".to_string()
     }
     fn mini(&self) -> String {
         "claude-haiku-5-5".to_string()
