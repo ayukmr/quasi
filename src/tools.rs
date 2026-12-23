@@ -2,10 +2,13 @@ use crate::{render, sse, utils};
 use crate::sse::{Content, FileSource, StrContent};
 use crate::render::Renderer;
 
-use std::fs;
+use std::io::{BufRead, BufReader};
+use std::time::{Duration, Instant};
+use std::{fs, thread};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
 
 use anyhow::{Context, Error, Result, anyhow, bail};
 use base64::Engine;
@@ -104,8 +107,8 @@ pub fn tools(renderer: Renderer) -> Result<(Vec<Tool>, HashMap<String, ToolRende
             "Read the contents of a text/image/PDF file. For text files, defaults to first 2000 lines. For image/PDF files, reads the entire file. Use offset/limit for large files.",
             vec![
                 ("path", "string", "Path to the file to read (relative or absolute)"),
-                ("offset", "integer", "Line number to start reading from (1-indexed). Must be null for images and PDFs"),
-                ("limit", "integer", "Maximum number of lines to read. Must be null for images and PDFs"),
+                ("offset", "integer", "Line number to start reading from (1-indexed). Not handled for images and PDFs"),
+                ("limit", "integer", "Maximum number of lines to read. Not handled for images and PDFs"),
             ],
             vec!["path"],
             false,
@@ -136,9 +139,10 @@ pub fn tools(renderer: Renderer) -> Result<(Vec<Tool>, HashMap<String, ToolRende
         ),
         Tool::create(
             "bash",
-            "Execute a read-only bash command. Read-only sandbox, any file write fails with 'Operation not permitted'. Returns stdout and stderr.",
+            "Execute a read-only bash command. Read-only sandbox, any file write fails with 'Operation not permitted'. Defaults to a 5 second timeout. Returns stdout, stderr, and status code.",
             vec![
                 ("command", "string", "Bash command to execute"),
+                ("timeout", "integer", "Timeout for the bash command"),
             ],
             vec!["command"],
             false,
@@ -146,9 +150,10 @@ pub fn tools(renderer: Renderer) -> Result<(Vec<Tool>, HashMap<String, ToolRende
         ),
         Tool::create(
             "bash_unsafe",
-            "Execute a bash command that needs write access. Use only for commands with side effects: builds, installs, chmod, mv, mkdir. Never use to directly create or change file contents in any way, use edit/write instead. Returns stdout and stderr.",
+            "Execute a bash command that needs write access. Use only for commands with side effects: builds, installs, chmod, mv, mkdir. Never use to directly create or change file contents in any way, use edit/write instead. Defaults to a 5 second timeout. Returns stdout, stderr, and status code.",
             vec![
                 ("command", "string", "Bash command to execute"),
+                ("timeout", "integer", "Timeout for the bash command"),
             ],
             vec!["command"],
             true,
@@ -433,15 +438,75 @@ fn format_diff(prefix: &str, suffix: &str, mid: &str, min_indent: usize, bg: &st
         .join("\n")
 }
 
-fn bash_helper(output: Output) -> Vec<Content> {
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let code = output.status.code().map_or(
-        "terminated by signal (potentially a user ^C)".to_string(),
-        |c| format!("status code: {c}"),
-    );
+enum Stream { Out, Err }
 
-    sse::text(format!("stdout: {stdout}\nstderr: {stderr}\n{code}"))
+fn bash_helper(child: &mut Child, timeout: u64) -> Result<Vec<Content>> {
+    let (tx, rx) = mpsc::channel();
+
+    let out = child.stdout.take().unwrap();
+    let err = child.stderr.take().unwrap();
+
+    let t = tx.clone();
+    thread::spawn(move || {
+        for line in BufReader::new(out).lines().map_while(Result::ok) {
+            if t.send((Stream::Out, line)).is_err() {
+                break;
+            }
+        }
+    });
+    thread::spawn(move || {
+        for line in BufReader::new(err).lines().map_while(Result::ok) {
+            if tx.send((Stream::Err, line)).is_err() {
+                break;
+            }
+        }
+    });
+
+    let mut out = String::new();
+    let mut err = String::new();
+
+    let deadline = Instant::now() + Duration::from_secs(timeout);
+
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+
+        match rx.recv_timeout(left) {
+            Ok((stream, line)) => {
+                let s = format!("{line}\n");
+                match stream {
+                    Stream::Out => out += &s,
+                    Stream::Err => err += &s,
+                }
+            },
+            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => break,
+        }
+    }
+
+    drop(rx);
+
+    let status = match child.try_wait()? {
+        Some(status) => {
+            status.code()
+                .map_or(
+                    "exited with no status code (potentially a user ^C)".to_string(),
+                    |c| format!("exited with status code: {c}"),
+                )
+        }
+        None => {
+            child.kill()?;
+            child.wait()?
+                .code()
+                .map_or(
+                    "timed out with no status code".to_string(),
+                    |c| format!("timed out with status code: {c}")
+                )
+        }
+    };
+
+    Ok(sse::text(format!("stdout: {out}\nstderr: {err}\n{status}")))
 }
 
 const SANDBOX: &str = r#"(version 1)
@@ -458,35 +523,43 @@ const SANDBOX: &str = r#"(version 1)
 
 fn bash(args: HashMap<String, Value>) -> Result<Vec<Content>> {
     let command = str_arg(&args, "command")?;
+    let timeout = u64_opt_arg(&args, "timeout")?.unwrap_or(5);
 
-    let output = Command::new("sandbox-exec")
+    let mut child = Command::new("sandbox-exec")
         .args(["-p", SANDBOX])
         .args(["bash", "-c", &command])
-        .output()?;
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
 
-    Ok(bash_helper(output))
+    bash_helper(&mut child, timeout)
 }
 
 fn render_bash(args: HashMap<String, Value>) -> Result<String> {
     let command = str_arg(&args, "command")?;
+    let timeout = u64_opt_arg(&args, "timeout")?.unwrap_or(5);
     let out = render::bat_lang(&command, "bash");
 
-    Ok(format!("\x1b[1m$\x1b[0m {out}"))
+    Ok(format!("\x1b[1m$\x1b[0m {out} \x1b[2m({timeout}s)\x1b[0m"))
 }
 
 fn bash_unsafe(args: HashMap<String, Value>) -> Result<Vec<Content>> {
     let command = str_arg(&args, "command")?;
+    let timeout = u64_opt_arg(&args, "timeout")?.unwrap_or(5);
 
-    let output = Command::new("bash")
+    let mut child = Command::new("bash")
         .args(["-c", &command])
-        .output()?;
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
 
-    Ok(bash_helper(output))
+    bash_helper(&mut child, timeout)
 }
 
 fn render_bash_unsafe(args: HashMap<String, Value>) -> Result<String> {
     let command = str_arg(&args, "command")?;
+    let timeout = u64_opt_arg(&args, "timeout")?.unwrap_or(5);
     let out = render::bat_lang(&command, "bash");
 
-    Ok(format!("\x1b[1;31m$\x1b[0m {out}"))
+    Ok(format!("\x1b[1;31m$\x1b[0m {out} \x1b[2m({timeout}s)\x1b[0m"))
 }
