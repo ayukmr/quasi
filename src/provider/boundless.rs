@@ -34,7 +34,7 @@ impl Provider for Boundless {
         "deepseek/deepseek-v4.1-flash-1214".to_string()
     }
     fn mini(&self) -> String {
-        "thinkingmachines/inkling-2-mini".to_string()
+        "qwen/qwen4-35b-a3b".to_string()
     }
 
     fn setup(renderer: Renderer) -> Result<Self> {
