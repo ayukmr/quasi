@@ -1,20 +1,24 @@
-use crate::{render, sse, utils};
+use crate::{agent, render, sse, utils};
 use crate::sse::{Content, FileSource, StrContent};
 use crate::render::Renderer;
 
-use std::io::{BufRead, BufReader};
-use std::time::{Duration, Instant};
 use std::{fs, thread};
 use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Error, Result, anyhow, bail};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use infer::MatcherType;
 use mlua::{Function, Lua, LuaSerdeExt, Table};
+use nix::sys::signal::{self, Signal};
+use nix::unistd::Pid;
 use serde_json::{Map, Value, json};
 
 pub type ToolCall = Box<dyn Fn(HashMap<String, Value>) -> Result<Vec<Content>>>;
@@ -466,14 +470,16 @@ fn bash_helper(child: &mut Child, timeout: u64) -> Result<Vec<Content>> {
     let mut err = String::new();
 
     let deadline = Instant::now() + Duration::from_secs(timeout);
-
     loop {
+        if agent::INTERRUPTED.load(Ordering::SeqCst) {
+            break;
+        }
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             break;
         }
 
-        match rx.recv_timeout(left) {
+        match rx.recv_timeout(left.min(Duration::from_millis(100))) {
             Ok((stream, line)) => {
                 let s = format!("{line}\n");
                 match stream {
@@ -481,7 +487,8 @@ fn bash_helper(child: &mut Child, timeout: u64) -> Result<Vec<Content>> {
                     Stream::Err => err += &s,
                 }
             },
-            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => break,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => break,
         }
     }
 
@@ -489,15 +496,18 @@ fn bash_helper(child: &mut Child, timeout: u64) -> Result<Vec<Content>> {
 
     let status = match child.try_wait()? {
         Some(status) => {
-            status.code()
+            status
+                .code()
                 .map_or(
                     "exited with no status code (potentially a user ^C)".to_string(),
                     |c| format!("exited with status code: {c}"),
                 )
         }
         None => {
-            child.kill()?;
-            child.wait()?
+            let pgid = Pid::from_raw(child.id() as i32);
+            let _ = signal::killpg(pgid, Signal::SIGKILL);
+            child
+                .wait()?
                 .code()
                 .map_or(
                     "timed out with no status code".to_string(),
@@ -528,6 +538,7 @@ fn bash(args: HashMap<String, Value>) -> Result<Vec<Content>> {
     let mut child = Command::new("sandbox-exec")
         .args(["-p", SANDBOX])
         .args(["bash", "-c", &command])
+        .process_group(0)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
@@ -549,6 +560,7 @@ fn bash_unsafe(args: HashMap<String, Value>) -> Result<Vec<Content>> {
 
     let mut child = Command::new("bash")
         .args(["-c", &command])
+        .process_group(0)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;

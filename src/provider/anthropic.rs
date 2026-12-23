@@ -4,7 +4,7 @@ use crate::render::{Renderer, StatusGuard};
 
 use std::process::Command;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result, bail};
 use base64::Engine;
@@ -143,17 +143,20 @@ impl Anthropic {
         let _ = Command::new("open").arg(&auth_url).status();
 
         let code = loop {
-            let mut req = None;
-            for _ in 0..120 {
+            let deadline = Instant::now() + Duration::from_secs(120);
+            let req = loop {
                 if agent::INTERRUPTED.load(Ordering::SeqCst) {
                     bail!("callback interrupted");
                 }
-                if let Ok(r) = server.recv_timeout(Duration::from_secs(1)) {
-                    req = r;
-                    break;
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    bail!("timed out waiting for callback");
                 }
-            }
-            let req = req.context("timed out waiting for callback")?;
+
+                if let Ok(Some(req)) = server.recv_timeout(left.min(Duration::from_millis(100))) {
+                    break req;
+                }
+            };
 
             if req.url().starts_with(REDIRECT_PATH) {
                 let url = req.url().to_string();
