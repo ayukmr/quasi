@@ -23,46 +23,6 @@ pub struct Vercel {
     models: OnceLock<Vec<(String, String)>>,
 }
 
-#[derive(Deserialize)]
-struct Resp {
-    data: Vec<Model>,
-}
-fn from_secs<'de, D>(d: D) -> Result<SystemTime, D::Error> where D: Deserializer<'de> {
-    u64::deserialize(d).map(|n| UNIX_EPOCH + Duration::from_secs(n))
-}
-#[derive(Deserialize)]
-struct Model {
-    id: String,
-    #[serde(rename = "type")]
-    kind: String,
-    #[serde(deserialize_with = "from_secs")]
-    released: SystemTime,
-    #[serde(default)]
-    tags: Vec<String>,
-}
-impl Model {
-    fn keep(&self) -> bool {
-        let suffix = self.id.rsplit_once('-').map_or("", |(_, l)| l);
-        let base = !["fast", "highspeed", "ultrafast", "batch"].contains(&suffix);
-
-        let new = SystemTime::now()
-            .duration_since(self.released)
-            .is_ok_and(|a| a <= Duration::from_hours(120 * 24));
-
-        self.kind == "language" && self.tags.contains(&"tool-use".to_string()) && base && new
-    }
-
-    fn pair(self) -> (String, String) {
-        let short = self.id
-            .rsplit_once('/')
-            .map(|(_, s)| s)
-            .unwrap_or(&self.id)
-            .to_lowercase();
-
-        (short, self.id)
-    }
-}
-
 impl Provider for Vercel {
     const NAME: &str = "vercel";
     const SYMBOL: &str = "\x1b[38;5;252m\x1b[0m";
@@ -77,7 +37,7 @@ impl Provider for Vercel {
             .clone()
     }
     fn default(&self) -> String {
-        "deepseek/deepseek-v4.1-flash-1017".to_string()
+        "deepseek/deepseek-v4.1-flash-1214".to_string()
     }
     fn mini(&self) -> String {
         "deepseek/deepseek-v4-flash-0731".to_string()
@@ -153,6 +113,46 @@ impl Provider for Vercel {
         fs::remove_file(utils::cache_dir().join("vercel-cache.json"))?;
         *self.models.get_mut().unwrap() = Self::read_models();
         Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+struct Resp {
+    data: Vec<Model>,
+}
+fn from_secs<'de, D>(d: D) -> Result<SystemTime, D::Error> where D: Deserializer<'de> {
+    u64::deserialize(d).map(|n| UNIX_EPOCH + Duration::from_secs(n))
+}
+#[derive(Deserialize)]
+struct Model {
+    id: String,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(deserialize_with = "from_secs")]
+    released: SystemTime,
+    #[serde(default)]
+    tags: Vec<String>,
+}
+impl Model {
+    fn keep(&self) -> bool {
+        let suffix = self.id.rsplit_once('-').map_or("", |(_, l)| l);
+        let base = !["fast", "highspeed", "ultrafast", "batch"].contains(&suffix);
+
+        let new = SystemTime::now()
+            .duration_since(self.released)
+            .is_ok_and(|a| a <= Duration::from_hours(120 * 24));
+
+        self.kind == "language" && self.tags.contains(&"tool-use".to_string()) && base && new
+    }
+
+    fn pair(self) -> (String, String) {
+        let short = self.id
+            .rsplit_once('/')
+            .map(|(_, s)| s)
+            .unwrap_or(&self.id)
+            .to_lowercase();
+
+        (short, self.id)
     }
 }
 

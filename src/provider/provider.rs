@@ -2,6 +2,7 @@ use crate::{handler, utils};
 use crate::provider::anthropic::Anthropic;
 use crate::provider::vercel::Vercel;
 use crate::provider::openrouter::OpenRouter;
+use crate::provider::boundless::Boundless;
 use crate::provider::llama::Llama;
 use crate::render::Renderer;
 
@@ -17,6 +18,7 @@ pub enum Prov {
     Anthropic(Anthropic),
     Vercel(Vercel),
     OpenRouter(OpenRouter),
+    Boundless(Boundless),
     Llama(Llama),
 }
 
@@ -26,6 +28,7 @@ macro_rules! delegate {
             Prov::Anthropic(p) => p.$f($($arg),*),
             Prov::Vercel(p) => p.$f($($arg),*),
             Prov::OpenRouter(p) => p.$f($($arg),*),
+            Prov::Boundless(p) => p.$f($($arg),*),
             Prov::Llama(p) => p.$f($($arg),*),
         }
     };
@@ -37,6 +40,7 @@ macro_rules! delegate_const {
             Prov::Anthropic(_) => Anthropic::$c,
             Prov::Vercel(_) => Vercel::$c,
             Prov::OpenRouter(_) => OpenRouter::$c,
+            Prov::Boundless(_) => Boundless::$c,
             Prov::Llama(_) => Llama::$c,
         }
     };
@@ -48,6 +52,7 @@ macro_rules! delegate_static_wrap {
             Prov::Anthropic(_) => Anthropic::$f($($arg),*).map(|p| Prov::Anthropic(p)),
             Prov::Vercel(_) => Vercel::$f($($arg),*).map(|p| Prov::Vercel(p)),
             Prov::OpenRouter(_) => OpenRouter::$f($($arg),*).map(|p| Prov::OpenRouter(p)),
+            Prov::Boundless(_) => Boundless::$f($($arg),*).map(|p| Prov::Boundless(p)),
             Prov::Llama(_) => Llama::$f($($arg),*).map(|p| Prov::Llama(p)),
         }
     };
@@ -75,6 +80,7 @@ impl Prov {
             "anthropic" => Prov::Anthropic(Anthropic::get(renderer)?),
             "vercel" => Prov::Vercel(Vercel::get(renderer)?),
             "openrouter" => Prov::OpenRouter(OpenRouter::get(renderer)?),
+            "boundless" => Prov::Boundless(Boundless::get(renderer)?),
             "llama" => Prov::Llama(Llama::get(renderer)?),
             _ => bail!("invalid provider \"{s}\""),
         };
@@ -128,7 +134,7 @@ impl Prov {
         vec![
             ("/model", Some(self.models().into_iter().map(|(s, _)| s).collect())),
             ("/think", Some(handler::EFFORTS.iter().map(|t| t.to_string()).collect())),
-            ("/provider", Some(vec!["anthropic".to_string(), "vercel".to_string(), "openrouter".to_string(), "llama".to_string()])),
+            ("/provider", Some(vec!["anthropic".to_string(), "vercel".to_string(), "openrouter".to_string(), "boundless".to_string(), "llama".to_string()])),
             ("/save", None),
             ("/incognito", None),
             ("/yolo", None),

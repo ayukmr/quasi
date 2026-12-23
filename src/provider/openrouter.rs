@@ -23,49 +23,6 @@ pub struct OpenRouter {
     models: OnceLock<Vec<(String, String)>>,
 }
 
-#[derive(Deserialize)]
-struct Resp {
-    data: Vec<Model>,
-}
-fn from_secs<'de, D>(d: D) -> Result<SystemTime, D::Error> where D: Deserializer<'de> {
-    u64::deserialize(d).map(|n| UNIX_EPOCH + Duration::from_secs(n))
-}
-#[derive(Deserialize)]
-struct Model {
-    id: String,
-    #[serde(deserialize_with = "from_secs")]
-    created: SystemTime,
-    supported_parameters: Vec<String>,
-    architecture: Architecture,
-}
-#[derive(Deserialize)]
-struct Architecture {
-    modality: String,
-}
-impl Model {
-    fn keep(&self) -> bool {
-        let suffix = self.id.rsplit_once(':').map_or("", |(_, l)| l);
-        let base = !["batch", "tee"].contains(&suffix);
-
-        let new = SystemTime::now()
-            .duration_since(self.created)
-            .is_ok_and(|a| a <= Duration::from_hours(120 * 24));
-
-        self.architecture.modality.ends_with("->text") &&
-            self.supported_parameters.contains(&"tools".to_string()) && base && new
-    }
-
-    fn pair(self) -> (String, String) {
-        let short = self.id
-            .rsplit_once('/')
-            .map(|(_, s)| s)
-            .unwrap_or(&self.id)
-            .to_lowercase();
-
-        (short, self.id)
-    }
-}
-
 impl Provider for OpenRouter {
     const NAME: &str = "openrouter";
     const SYMBOL: &str = "\x1b[38;5;191m󰃻\x1b[0m";
@@ -80,7 +37,7 @@ impl Provider for OpenRouter {
             .clone()
     }
     fn default(&self) -> String {
-        "deepseek/deepseek-v4.1-flash-1017".to_string()
+        "deepseek/deepseek-v4.1-flash-1214".to_string()
     }
     fn mini(&self) -> String {
         "deepseek/deepseek-v4-flash-0731".to_string()
@@ -157,6 +114,49 @@ impl Provider for OpenRouter {
         fs::remove_file(utils::cache_dir().join("openrouter-cache.json"))?;
         *self.models.get_mut().unwrap() = Self::read_models();
         Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+struct Resp {
+    data: Vec<Model>,
+}
+fn from_secs<'de, D>(d: D) -> Result<SystemTime, D::Error> where D: Deserializer<'de> {
+    u64::deserialize(d).map(|n| UNIX_EPOCH + Duration::from_secs(n))
+}
+#[derive(Deserialize)]
+struct Model {
+    id: String,
+    #[serde(deserialize_with = "from_secs")]
+    created: SystemTime,
+    supported_parameters: Vec<String>,
+    architecture: Architecture,
+}
+#[derive(Deserialize)]
+struct Architecture {
+    modality: String,
+}
+impl Model {
+    fn keep(&self) -> bool {
+        let suffix = self.id.rsplit_once(':').map_or("", |(_, l)| l);
+        let base = !["batch", "tee"].contains(&suffix);
+
+        let new = SystemTime::now()
+            .duration_since(self.created)
+            .is_ok_and(|a| a <= Duration::from_hours(120 * 24));
+
+        self.architecture.modality.ends_with("->text") &&
+            self.supported_parameters.contains(&"tools".to_string()) && base && new
+    }
+
+    fn pair(self) -> (String, String) {
+        let short = self.id
+            .rsplit_once('/')
+            .map(|(_, s)| s)
+            .unwrap_or(&self.id)
+            .to_lowercase();
+
+        (short, self.id)
     }
 }
 
