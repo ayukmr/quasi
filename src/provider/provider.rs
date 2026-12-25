@@ -126,6 +126,7 @@ impl Prov {
         "/default",
         "/reload",
         "/erase",
+        "/rollback",
         "/recache",
         "/reauth",
     ];
@@ -143,6 +144,7 @@ impl Prov {
             ("/default", None),
             ("/reload", None),
             ("/erase", None),
+            ("/rollback", None),
             ("/recache", None),
             ("/reauth", None),
         ]

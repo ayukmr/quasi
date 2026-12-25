@@ -102,7 +102,7 @@ impl Agent {
             for c in &msg.content {
                 if matches!(msg.role, Role::User) {
                     if let Content::Text { text, .. } = c {
-                        renderer.push_prompt(text);
+                        renderer.push_prompt(text, true);
                     }
                 } else {
                     renderer.push_block(c);
@@ -236,6 +236,21 @@ impl Agent {
 
         self.tools = tools;
         self.renderer.set_tools(renders);
+
+        Ok(())
+    }
+
+    pub fn rollback(&mut self) -> Result<()> {
+        let last = self.messages
+            .iter()
+            .rposition(|m| {
+                matches!(m.role, Role::User) &&
+                matches!(m.content.first(), Some(Content::Text { .. }))
+            })
+            .context("no last user prompt")?;
+
+        self.messages.truncate(last);
+        self.renderer.rollback()?;
 
         Ok(())
     }

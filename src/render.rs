@@ -11,7 +11,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use bat::{Input, PrettyPrinter};
 use nix::sys::signal::{self, SaFlags, SigAction, SigHandler, SigSet, Signal};
 use regex::Regex;
@@ -185,7 +185,7 @@ pub struct Renderer {
 }
 
 enum Block {
-    MainPrompt { prompt: String },
+    MainPrompt { prompt: String, input: bool },
     Prompt { prefixes: (String, String), input: String },
     Message { status: bool, text: String },
     Text { text: String },
@@ -337,25 +337,22 @@ impl Renderer {
         state.queue.clear();
     }
 
+    pub fn start(&self) {
+        if self.state().transcript.is_empty() {
+            self.write_line("");
+        }
+    }
+
     pub fn reset(&self) {
-        self.write_line("");
+        if !self.state().transcript.is_empty() {
+            self.write_line("");
+        }
         self.flush();
     }
 
     pub fn tick(&self) {
         if self.state().last.is_empty() && RESIZED.swap(false, Ordering::SeqCst) {
-            let out = self.render_transcript();
-            print!("\x1b[?2026h\x1b[0m\x1b[2J\x1b[3J\x1b[H{out}\x1b[?2026l");
-
-            let margin = self.state().margin;
-            let prompt = &self.state().prompt;
-
-            if let Some(p) = prompt {
-                if margin && !out.is_empty() {
-                    println!();
-                }
-                p.write_full();
-            }
+            self.rerender();
         }
 
         if self.state().prompt.is_some() {
@@ -449,8 +446,8 @@ impl Renderer {
         state.last.clear();
     }
 
-    pub fn push_prompt(&self, prompt: &str) {
-        self.state().transcript.push(Block::MainPrompt { prompt: prompt.to_string() });
+    pub fn push_prompt(&self, prompt: &str, input: bool) {
+        self.state().transcript.push(Block::MainPrompt { prompt: prompt.to_string(), input });
     }
 
     pub fn push_block(&self, c: &Content) {
@@ -465,6 +462,35 @@ impl Renderer {
 
     pub fn push_tool(&self, rendered: String) {
         self.state().transcript.push(Block::Tool { rendered });
+    }
+
+    pub fn rollback(&mut self) -> Result<()> {
+        let last = self.state().transcript
+            .iter()
+            .rposition(|b| {
+                matches!(b, Block::MainPrompt { input: true, .. })
+            })
+            .context("no last user prompt")?;
+
+        self.state().transcript.truncate(last);
+        self.rerender();
+
+        Ok(())
+    }
+
+    pub fn rerender(&self) {
+        let out = self.render_transcript();
+        print!("\x1b[?2026h\x1b[0m\x1b[2J\x1b[3J\x1b[H{out}\x1b[?2026l");
+
+        let margin = self.state().margin;
+        let prompt = &self.state().prompt;
+
+        if let Some(p) = prompt {
+            if margin && !out.is_empty() {
+                println!();
+            }
+            p.write_full();
+        }
     }
 
     pub fn render_transcript(&self) -> String {
@@ -482,7 +508,7 @@ impl Renderer {
             let margin = if matches!(it.peek(), Some(Block::MainPrompt { .. })) { "" } else { "\n" };
 
             let add = match block {
-                Block::MainPrompt { prompt: p } => {
+                Block::MainPrompt { prompt: p, .. } => {
                     let hl = handler::highlight(p);
                     format!("{margin}{}\n", prompt(&hl))
                 }

@@ -23,6 +23,7 @@ Once set up with a provider, send a prompt...
 * `/reload` - Reload custom Lua tools.
 * `/default` - Set current model as the provider default.
 * `/erase` - Erase the save file for the current session.
+* `/rollback` - Rollback last user prompt and model response.
 * `/recache` - Refresh cache data for current provider.
 * `/reauth` - Reauthenticate the current provider.
 

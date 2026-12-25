@@ -17,27 +17,31 @@ fn process_err(process: &str) -> impl Fn(Error) -> Error {
 }
 
 pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
-    agent.renderer.push_prompt(prompt);
-
     let split: Vec<&str> = prompt.split(' ').collect();
 
     let cmd = split[0];
     let rest = split.get(1).filter(|s| !s.trim().is_empty());
 
-    let no_arg = || -> Result<()> {
+    let push = |agent: &mut Agent| {
+        agent.renderer.push_prompt(prompt, true);
+    };
+    let push_margin = |agent: &mut Agent| {
         agent.renderer.write_line("");
+        agent.renderer.push_prompt(prompt, false);
+    };
+    let no_arg = || -> Result<()> {
         if rest.is_some() {
             bail!("{cmd} takes no arguments");
         }
         Ok(())
     };
     let req_arg = || -> Result<&&str> {
-        agent.renderer.write_line("");
         rest.context(format!("{cmd} requires an argument"))
     };
 
     match cmd {
         "/model" => {
+            push_margin(agent);
             let model = req_arg()?;
 
             let full = agent.provider
@@ -51,6 +55,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.renderer.write_check(&format!("model set to {full}"));
         }
         "/think" => {
+            push_margin(agent);
             let effort = req_arg()?;
 
             if EFFORTS.contains(effort) {
@@ -61,6 +66,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             }
         }
         "/provider" => {
+            push_margin(agent);
             let prov = req_arg()?;
 
             let p = Prov::from_str(prov, agent.renderer.clone()).map_err(process_err("swapping"))?;
@@ -68,16 +74,19 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.renderer.write_check(&format!("provider swapped to {prov}"));
         }
         "/save" if let Some(name) = rest => {
-            agent.renderer.write_line("");
+            push_margin(agent);
+
             agent.update_save(name).map_err(process_err("saving"))?;
             agent.renderer.write_check(&format!("saved to {name}"));
         }
         "/save" => {
-            agent.renderer.write_line("");
+            push_margin(agent);
+
             let save = agent.save(None).map_err(process_err("saving"))?;
             agent.renderer.write_check(&format!("saved to {save}"));
         }
         "/incognito" => {
+            push_margin(agent);
             no_arg()?;
 
             agent.incognito = !agent.incognito;
@@ -88,6 +97,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             }
         }
         "/yolo" => {
+            push_margin(agent);
             no_arg()?;
 
             agent.yolo = !agent.yolo;
@@ -98,6 +108,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             }
         }
         "/fast" => {
+            push_margin(agent);
             no_arg()?;
 
             if agent.provider.set_fast(!agent.provider.fast()).map_err(process_err("setting"))? {
@@ -107,6 +118,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             }
         }
         "/zdr" => {
+            push_margin(agent);
             no_arg()?;
 
             if agent.provider.set_zdr(!agent.provider.zdr()).map_err(process_err("setting"))? {
@@ -116,6 +128,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             }
         }
         "/default" => {
+            push_margin(agent);
             no_arg()?;
 
             agent.config.defaults.insert(
@@ -127,24 +140,35 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.renderer.write_check(&format!("set default to {}", agent.model));
         }
         "/reload" => {
+            push_margin(agent);
             no_arg()?;
 
             agent.reload().map_err(process_err("reloading"))?;
             agent.renderer.write_check("reloaded tools");
         }
         "/erase" => {
+            push_margin(agent);
             no_arg()?;
 
             agent.erase().map_err(process_err("erasing"))?;
             agent.renderer.write_check("erased save");
         }
+        "/rollback" => {
+            no_arg()?;
+
+            agent.rollback()
+                .map_err(process_err("rolling back"))
+                .inspect_err(|_| push_margin(agent))?;
+        }
         "/recache" => {
+            push_margin(agent);
             no_arg()?;
 
             agent.provider.recache().map_err(process_err("refreshing"))?;
             agent.renderer.write_check("refreshed cache");
         }
         "/reauth" => {
+            push_margin(agent);
             no_arg()?;
 
             let p = agent.provider.setup(agent.renderer.clone()).map_err(process_err("reauthing"))?;
@@ -152,6 +176,7 @@ pub fn handle(prompt: &str, agent: &mut Agent) -> Result<()> {
             agent.renderer.write_check(&format!("reauthed {}", agent.provider.name()));
         }
         _ => {
+            push(agent);
             agent.prompt(prompt)?;
 
             if !agent.incognito && (agent.save.is_some() || !agent::INTERRUPTED.load(Ordering::SeqCst)) {

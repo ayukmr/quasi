@@ -280,6 +280,8 @@ pub struct Usage {
 }
 
 fn handle_resp(resp: BodyReader<'static>, renderer: Renderer) -> Result<Response> {
+    renderer.set_status(Some("handling"));
+
     let mut reader = BufReader::new(resp);
     let mut content = Vec::new();
 

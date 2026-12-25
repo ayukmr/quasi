@@ -45,6 +45,8 @@ pub fn run(mut renderer: Renderer) -> Result<()> {
     utils::set_echo(false);
     let mut first = agent.messages.is_empty();
 
+    renderer.start();
+
     loop {
         renderer.reset();
         utils::flush_input();
