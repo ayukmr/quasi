@@ -16,6 +16,7 @@ use bat::{Input, PrettyPrinter};
 use nix::sys::signal::{self, SaFlags, SigAction, SigHandler, SigSet, Signal};
 use regex::Regex;
 use serde_json::Value;
+use textwrap::Options;
 
 static RESIZED: AtomicBool = AtomicBool::new(false);
 
@@ -103,6 +104,34 @@ pub fn prompt(s: &str) -> String {
 static ESC_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\x1b\[[0-9;]*m").unwrap());
 
 pub fn wrap(s: &str, prefixes: (Option<&str>, &str)) -> String {
+    let cont = prefixes.1;
+    let start = prefixes.0.unwrap_or(cont);
+
+    let width = ansi_width::ansi_width(start).max(ansi_width::ansi_width(cont));
+
+    let fill = textwrap::fill(s, Options::new(utils::size().0 - 1 - width));
+
+    let mut esc = String::new();
+    let mut out = String::new();
+
+    for (i, line) in fill.lines().enumerate() {
+        let next = if i == 0 {
+            format!("\x1b[0m{start}{esc}{line}")
+        } else {
+            format!("\n\x1b[0m{cont}{esc}{line}")
+        };
+
+        out += &next;
+
+        let reset = next.rfind("\x1b[0m").map_or(0, |i| i + 4);
+        esc = ESC_REGEX.find_iter(&next[reset..]).map(|m| m.as_str()).collect::<Vec<_>>().join("");
+    }
+
+    out += "\x1b[0m";
+    out
+}
+
+pub fn wrap2(s: &str, prefixes: (Option<&str>, &str)) -> String {
     let cont = prefixes.1;
     let start = prefixes.0.unwrap_or(cont);
 

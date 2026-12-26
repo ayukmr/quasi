@@ -99,7 +99,7 @@ impl Prompt {
 
         print!("\x1b[?25h\x1b[6 q\x1b[?2004h");
         let _ = io::stdout().flush();
-        self.state().write_full();
+        self.state().write_full(false);
 
         let mut byte = [0u8; 1];
 
@@ -118,7 +118,7 @@ impl Prompt {
     }
 
     pub fn write_full(&self) {
-        self.state().write_full();
+        self.state().write_full(false);
         self.state().flush();
     }
 }
@@ -133,7 +133,7 @@ impl State {
                 self.full.clear();
                 self.cursor = 0;
 
-                self.write_full();
+                self.write_full(false);
             }
             b'\x04' if !self.paste => {
                 self.finish(false, orig);
@@ -159,7 +159,7 @@ impl State {
                 self.full.replace_range(idx..idx + len, "");
                 self.cursor -= 1;
 
-                self.write_full();
+                self.write_full(false);
             }
             b'\t' if !self.paste => self.complete(true),
             b'\x01' | b'\x05' if !self.paste => {
@@ -200,7 +200,7 @@ impl State {
                         self.cursor += s.graphemes(true).count();
 
                         if !self.paste {
-                            self.write_full();
+                            self.write_full(false);
                         }
                     }
                     self.out.clear();
@@ -255,7 +255,7 @@ impl State {
                 }
                 "\x1b[201~" => {
                     self.paste = false;
-                    self.write_full();
+                    self.write_full(false);
                 }
                 _ => {}
             }
@@ -285,7 +285,7 @@ impl State {
         let cols = utils::size().0;
 
         let idx = self.cursor_idx();
-        let indent = render::wrap(&self.full[..idx], (Some(&self.prefixes.0), &self.prefixes.1));
+        let indent = render::wrap2(&self.full[..idx], (Some(&self.prefixes.0), &self.prefixes.1));
 
         let rows = render::rows(&indent);
         let pos = ansi_width::ansi_width(indent.split("\n").last().unwrap()) % cols;
@@ -313,13 +313,17 @@ impl State {
         }
     }
 
-    fn write_full(&mut self) {
+    fn write_full(&mut self, finish: bool) {
         let hl = handler::highlight(&self.full);
 
         let indent = if hl.is_empty() {
             self.prefixes.0.to_string()
         } else {
-            render::wrap(&hl, (Some(&self.prefixes.0), &self.prefixes.1))
+            if finish {
+                render::wrap(&hl, (Some(&self.prefixes.0), &self.prefixes.1))
+            } else {
+                render::wrap2(&hl, (Some(&self.prefixes.0), &self.prefixes.1))
+            }
         };
         let rows_full = render::rows(&indent);
 
@@ -353,11 +357,13 @@ impl State {
         );
         self.old = new;
 
-        self.move_cursor(rows_full);
+        if !finish {
+            self.move_cursor(rows_full);
+        }
     }
 
     fn goto_end(&mut self) {
-        let old = render::rows(&render::wrap(&self.full, (Some(&self.prefixes.0), &self.prefixes.1)));
+        let old = render::rows(&render::wrap2(&self.full, (Some(&self.prefixes.0), &self.prefixes.1)));
         let now = self.cursor_pos().1;
         let down = old - now;
 
@@ -368,6 +374,8 @@ impl State {
 
     fn finish(&mut self, erase: bool, orig: &Termios) {
         self.goto_end();
+        self.write_full(true);
+
         if let Some(ref s) = self.status {
             if erase {
                 self.frame += "\n\r\x1b[J\x1b[A";
@@ -427,7 +435,7 @@ impl State {
 
         let old = self.status.clone();
         self.status = old.as_ref().map(|s| format!("{s}{extra}"));
-        self.write_full();
+        self.write_full(false);
         self.status = old;
     }
 }
