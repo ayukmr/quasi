@@ -289,6 +289,8 @@ fn handle_resp(resp: BodyReader<'static>, renderer: Renderer) -> Result<Response
     let mut cur = None;
     let mut json_buf = String::new();
 
+    let mut first = true;
+
     let (stop_reason, usage) = loop {
         let mut finish = |interrupt: bool| -> Result<()> {
             let out = matches!(cur, Some(Content::Text { .. } | Content::Thinking { .. } | Content::ToolUse { .. }));
@@ -352,10 +354,11 @@ fn handle_resp(resp: BodyReader<'static>, renderer: Renderer) -> Result<Response
                     _ => "futzing",
                 };
                 renderer.set_status(Some(status));
-                renderer.write_line("");
 
                 cur = Some(content_block);
                 json_buf.clear();
+
+                first = true;
             }
             Event::ContentBlockDelta { index: _index, delta } => { // TODO in theory use index
                 match delta {
@@ -363,6 +366,10 @@ fn handle_resp(resp: BodyReader<'static>, renderer: Renderer) -> Result<Response
                         *text += &delta;
 
                         if !delta.trim().is_empty() {
+                            if first {
+                                renderer.write_line("");
+                                first = false;
+                            }
                             renderer.write_full(&render::glamour(text));
                         }
                     }
@@ -370,6 +377,10 @@ fn handle_resp(resp: BodyReader<'static>, renderer: Renderer) -> Result<Response
                         *thinking += &delta;
 
                         if !delta.trim().is_empty() {
+                            if first {
+                                renderer.write_line("");
+                                first = false;
+                            }
                             renderer.write_full(&render::thinking(thinking));
                         }
                     }
@@ -388,6 +399,10 @@ fn handle_resp(resp: BodyReader<'static>, renderer: Renderer) -> Result<Response
 
                             let (s, fb) = renderer.render_tool(name, &input);
                             if !fb {
+                                if first {
+                                    renderer.write_line("");
+                                    first = false;
+                                }
                                 renderer.write_full(&render::wrap_tool(&s));
                             }
                         }
