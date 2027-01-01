@@ -55,7 +55,8 @@ impl Tool {
     }
 
     pub fn to_json(&self) -> Value {
-        let props = self.params.iter()
+        let props = self.params
+            .iter()
             .map(|(name, ty, desc)| {
                 let schema = json!({ "type": ty, "description": desc });
 

@@ -581,7 +581,8 @@ impl Renderer {
             }
         }
 
-        let s = out.iter()
+        let s = out
+            .iter()
             .rev()
             .map(String::as_str)
             .collect::<Vec<_>>()

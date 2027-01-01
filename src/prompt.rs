@@ -195,9 +195,13 @@ impl State {
                             self.goto_end();
                         }
 
+                        let before = self.full.graphemes(true).count();
+
                         let idx = self.cursor_idx();
                         self.full.insert_str(idx, s);
-                        self.cursor += s.graphemes(true).count();
+                        let after = self.full.graphemes(true).count();
+
+                        self.cursor += after - before;
 
                         if !self.paste {
                             self.write_full(false);
