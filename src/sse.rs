@@ -280,8 +280,6 @@ pub struct Usage {
 }
 
 fn handle_resp(resp: BodyReader<'static>, renderer: Renderer) -> Result<Response> {
-    renderer.set_status(Some("handling"));
-
     let mut reader = BufReader::new(resp);
     let mut content = Vec::new();
 
@@ -318,6 +316,8 @@ fn handle_resp(resp: BodyReader<'static>, renderer: Renderer) -> Result<Response
 
             Ok(())
         };
+
+        renderer.set_none_status("handling");
 
         if agent::INTERRUPTED.load(Ordering::SeqCst) {
             finish(true)?;

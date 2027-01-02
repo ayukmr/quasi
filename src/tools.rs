@@ -441,6 +441,7 @@ fn format_diff(prefix: &str, suffix: &str, mid: &str, min_indent: usize, bg: &st
         })
         .collect::<Vec<_>>()
         .join("\n")
+        .replace("\t", "    ")
 }
 
 enum Stream { Out, Err }
@@ -540,6 +541,7 @@ fn bash(args: HashMap<String, Value>) -> Result<Vec<Content>> {
         .args(["-p", SANDBOX])
         .args(["bash", "-c", &command])
         .process_group(0)
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
@@ -562,6 +564,7 @@ fn bash_unsafe(args: HashMap<String, Value>) -> Result<Vec<Content>> {
     let mut child = Command::new("bash")
         .args(["-c", &command])
         .process_group(0)
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;

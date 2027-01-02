@@ -147,14 +147,15 @@ impl Agent {
         let name = name
             .or(self.save.clone())
             .unwrap_or_else(|| {
+                let _guard = StatusGuard::new(self.renderer.clone());
                 self.renderer.set_status(Some("naming session"));
+
                 let slug = self.get_slug()
                     .ok()
                     .filter(|s| !s.is_empty())
                     .unwrap_or_else(|| {
                         format!("{:04x}-{:04x}", rand::random::<u16>(), rand::random::<u16>())
                     });
-                self.renderer.set_status(None);
 
                 slug
             });
@@ -174,7 +175,7 @@ impl Agent {
         let old = self.save.clone();
         self.save(Some(name.to_string()))?;
 
-        if let Some(ref save) = old {
+        if let Some(ref save) = old && name != save {
             let _ = fs::remove_file(utils::session_file(save)?);
         }
 
@@ -303,8 +304,6 @@ impl Agent {
     }
 
     pub fn prompt(&mut self, query: &str) -> Result<()> {
-        INTERRUPTED.store(false, Ordering::SeqCst);
-
         self.messages.push(
             Message {
                 role: Role::User,
@@ -353,14 +352,13 @@ impl Agent {
                     let tool = self.tools.iter().find(|t| &t.name == name);
 
                     let (content, is_error) = if let Some(tool) = tool {
-                        let decision =
-                            if !tool.dangerous || self.yolo {
-                                Decision::Confirm
-                            } else if let Some(ref dec) = decide_all {
-                                dec.clone()
-                            } else {
-                                self.renderer.decision(name)
-                            };
+                        let decision = if !tool.dangerous || self.yolo {
+                            Decision::Confirm
+                        } else if let Some(ref dec) = decide_all {
+                            dec.clone()
+                        } else {
+                            self.renderer.decision(name)
+                        };
 
                         if decide_all.is_none() && matches!(decision, Decision::ConfirmAll | Decision::DenyAll) {
                             decide_all = Some(decision.clone());

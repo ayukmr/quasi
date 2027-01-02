@@ -137,6 +137,7 @@ impl Anthropic {
         let auth_url = format!("{AUTHORIZE_URL}?{query}");
 
         renderer.write_line(&format!("opening browser, or go to {auth_url}"));
+
         let _guard = StatusGuard::new(renderer.clone());
         renderer.set_status(Some("waiting on auth"));
 
@@ -214,6 +215,7 @@ impl Anthropic {
         let json = resp.into_body().read_to_string()?;
         *self = Self::from_api(&json)?;
 
+        renderer.write_line("");
         renderer.write_check("refreshed token");
 
         Ok(())

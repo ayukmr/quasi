@@ -38,7 +38,8 @@ unsafe extern "C" {
 }
 
 pub fn glamour(text: &str) -> String {
-    glamour_internal(text).unwrap_or(text.to_string())
+    let fmt = text.replace("\t", "    ");
+    glamour_internal(&fmt).unwrap_or(fmt)
 }
 
 pub fn glamour_internal(text: &str) -> Result<String> {
@@ -63,7 +64,8 @@ fn bat<'a>(input: Input<'a>) -> PrettyPrinter<'a> {
     let mut printer = PrettyPrinter::new();
     printer
         .input(input)
-        .theme("base16");
+        .theme("base16")
+        .tab_width(Some(4));
 
     printer
 }
@@ -175,7 +177,7 @@ pub fn rows(s: &str) -> usize {
 }
 
 pub fn thinking(full: &str) -> String {
-    let wrapped = wrap(&format!("\x1b[2;3m{full}\x1b[0m"), (None, "  "));
+    let wrapped = wrap(&format!("\x1b[2;3m{}\x1b[0m", full.trim()), (None, "  "));
     let lines: Vec<&str> = wrapped.split("\n").collect();
 
     let n = utils::size().1 / 3;
@@ -279,11 +281,11 @@ impl Renderer {
     pub fn set_status(&self, status: Option<&str>) {
         let state = &mut *self.state();
 
-        match (status, state.status.is_some()) {
-            (Some(_), false) => {
+        match (status.is_some(), state.status.is_some()) {
+            (true, false) => {
                 state.fresh = true;
             }
-            (None, true) => {
+            (false, true) => {
                 state.queue += if state.fresh {
                     "\r\x1b[J"
                 } else {
@@ -295,6 +297,12 @@ impl Renderer {
 
         state.status = status.map(str::to_string);
         state.start = Instant::now();
+    }
+
+    pub fn set_none_status(&self, status: &str) {
+        if self.state().status.is_none() {
+            self.set_status(Some(status));
+        }
     }
 
     pub fn write_full(&self, full: &str) {
@@ -321,7 +329,7 @@ impl Renderer {
     }
 
     pub fn write_line(&self, s: &str) {
-        self.state().queue += &format!("\r\x1b[2K{s}\n");
+        self.state().queue += &format!("\r\x1b[J{s}\n");
     }
 
     pub fn write_check(&self, s: &str) {
@@ -399,7 +407,7 @@ impl Renderer {
                     if (elapsed.as_millis() % 1000) / 500 == 1 { " " } else { "•" },
                     elapsed.as_secs(),
                 );
-                state.queue += &format!("\r\x1b[2K{line}");
+                state.queue += &format!("\r\x1b[J{line}");
 
                 let up = rows(&line) - 1;
                 if up > 0 {

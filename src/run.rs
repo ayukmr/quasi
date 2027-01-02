@@ -53,6 +53,8 @@ pub fn run(mut renderer: Renderer) -> Result<()> {
 
         let line = prompt_line(&agent);
 
+        agent::INTERRUPTED.store(false, Ordering::SeqCst);
+
         let readline = renderer.prompt(
             Some(&line),
             first.then_some("prompt or command..."),
